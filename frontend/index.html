@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -20,52 +19,55 @@
     <header class="header">
         <div class="header-content">
             <h1>SPKLU Surabaya</h1>
-            <p>Sistem Rekomendasi Stasiun Pengisian Kendaraan Listrik</p>
+            <p>Sistem Rekomendasi Stasiun Pengisian Kendaraan Listrik Berbasis GIS</p>
         </div>
     </header>
 
     <main class="container">
 
-        
-<section class="search-section">
-    <h2>Cari SPKLU Terdekat</h2>
-    <p>
-        Masukkan nama jalan atau alamat di Surabaya
-        untuk mendapatkan rekomendasi SPKLU berdasarkan jarak rute jalan.
-    </p>
+        <section class="search-section">
+            <h2>Cari SPKLU Terdekat</h2>
+            <p>
+                Masukkan nama jalan/alamat di Surabaya atau klik langsung pada peta
+                untuk menentukan lokasi asal dan mendapatkan rekomendasi SPKLU berdasarkan jarak rute jalan.
+            </p>
 
-    <div class="input-group location-input-group">
-        <div class="location-field">
-            <label for="locationInput">Nama Jalan atau Alamat</label>
+            <div class="input-group location-input-group">
+                <div class="location-field">
+                    <label for="locationInput">Nama Jalan atau Alamat</label>
 
-            <input
-                type="text"
-                id="locationInput"
-                placeholder="Contoh: Jalan Pemuda, Surabaya"
-                autocomplete="off"
-            >
+                    <input
+                        type="text"
+                        id="locationInput"
+                        placeholder="Contoh: Jalan Pemuda, Surabaya (atau klik titik di peta)"
+                        autocomplete="off"
+                    >
 
-            <div id="locationSuggestions" class="suggestions"></div>
-        </div>
+                    <div id="locationSuggestions" class="suggestions"></div>
+                </div>
 
-        <div>
-            <label for="limit">Jumlah Rekomendasi</label>
-            <select id="limit">
-                <option value="5">5 SPKLU</option>
-                <option value="10">10 SPKLU</option>
-                <option value="15">15 SPKLU</option>
-                <option value="20">20 SPKLU</option>
-            </select>
-        </div>
-    </div>
+                <div>
+                    <label for="limit">Jumlah Rekomendasi</label>
+                    <select id="limit">
+                        <option value="5">5 SPKLU</option>
+                        <option value="10">10 SPKLU</option>
+                        <option value="15">15 SPKLU</option>
+                        <option value="20">20 SPKLU</option>
+                    </select>
+                </div>
+            </div>
 
-    <button id="searchButton">
-        Cari Rekomendasi
-    </button>
+            <div class="action-buttons">
+                <button id="searchButton" type="button">
+                    Cari Rekomendasi
+                </button>
+                <button id="gpsButton" type="button" class="secondary-button">
+                    Gunakan Lokasi Saat Ini
+                </button>
+            </div>
 
-    <p id="statusMessage"></p>
-</section>
-
+            <p id="statusMessage"></p>
+        </section>
 
         <section class="result-section">
             <div class="summary" id="summary">
@@ -87,7 +89,10 @@
         </section>
 
         <section class="map-section">
-            <h2>Peta Rekomendasi SPKLU</h2>
+            <div class="section-header">
+                <h2>Peta Rekomendasi SPKLU</h2>
+                <span class="map-hint">Tips: Klik di mana saja pada peta untuk memilih titik lokasi asal</span>
+            </div>
             <div id="map"></div>
         </section>
 

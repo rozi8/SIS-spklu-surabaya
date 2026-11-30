@@ -2,6 +2,7 @@
 from fastapi import APIRouter, HTTPException, Query
 
 from app.services.recommendation_service import (
+    get_all_stations,
     get_recommendations
 )
 
@@ -9,6 +10,17 @@ router = APIRouter(
     prefix="/api",
     tags=["Rekomendasi SPKLU"]
 )
+
+
+@router.get("/stations")
+def stations():
+    try:
+        return get_all_stations()
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Gagal mengambil daftar SPKLU: {str(e)}"
+        )
 
 
 @router.get("/recommendations")
