@@ -1,0 +1,114 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SPKLU Surabaya - Sistem Rekomendasi</title>
+
+    <!-- Leaflet CSS -->
+    <link
+        rel="stylesheet"
+        href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    >
+
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+    <header class="header">
+        <div class="header-content">
+            <h1>SPKLU Surabaya</h1>
+            <p>Sistem Rekomendasi Stasiun Pengisian Kendaraan Listrik</p>
+        </div>
+    </header>
+
+    <main class="container">
+
+        
+<section class="search-section">
+    <h2>Cari SPKLU Terdekat</h2>
+    <p>
+        Masukkan nama jalan atau alamat di Surabaya
+        untuk mendapatkan rekomendasi SPKLU berdasarkan jarak rute jalan.
+    </p>
+
+    <div class="input-group location-input-group">
+        <div class="location-field">
+            <label for="locationInput">Nama Jalan atau Alamat</label>
+
+            <input
+                type="text"
+                id="locationInput"
+                placeholder="Contoh: Jalan Pemuda, Surabaya"
+                autocomplete="off"
+            >
+
+            <div id="locationSuggestions" class="suggestions"></div>
+        </div>
+
+        <div>
+            <label for="limit">Jumlah Rekomendasi</label>
+            <select id="limit">
+                <option value="5">5 SPKLU</option>
+                <option value="10">10 SPKLU</option>
+                <option value="15">15 SPKLU</option>
+                <option value="20">20 SPKLU</option>
+            </select>
+        </div>
+    </div>
+
+    <button id="searchButton">
+        Cari Rekomendasi
+    </button>
+
+    <p id="statusMessage"></p>
+</section>
+
+
+        <section class="result-section">
+            <div class="summary" id="summary">
+                <div class="summary-card">
+                    <h3>Total SPKLU</h3>
+                    <p id="totalSpklu">-</p>
+                </div>
+
+                <div class="summary-card">
+                    <h3>Dapat Dijangkau</h3>
+                    <p id="reachableSpklu">-</p>
+                </div>
+
+                <div class="summary-card">
+                    <h3>Tidak Terjangkau</h3>
+                    <p id="unreachableSpklu">-</p>
+                </div>
+            </div>
+        </section>
+
+        <section class="map-section">
+            <h2>Peta Rekomendasi SPKLU</h2>
+            <div id="map"></div>
+        </section>
+
+        <section class="recommendation-section">
+            <h2>Daftar Rekomendasi</h2>
+            <div id="recommendationList">
+                <p>Belum ada hasil rekomendasi.</p>
+            </div>
+        </section>
+
+    </main>
+
+    <footer class="footer">
+        <p>Sistem Rekomendasi SPKLU Surabaya</p>
+    </footer>
+
+    <!-- Leaflet JavaScript -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <!-- Custom JavaScript -->
+    <script src="js/app.js"></script>
+
+</body>
+</html>

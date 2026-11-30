@@ -1,0 +1,355 @@
+
+/* ==============================
+   RESET DAN DASAR
+================================ */
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: Arial, Helvetica, sans-serif;
+    background: #f4f7fb;
+    color: #1e293b;
+    line-height: 1.6;
+}
+
+/* ==============================
+   HEADER
+================================ */
+
+.header {
+    background: #123c69;
+    color: white;
+    padding: 24px 40px;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.12);
+}
+
+.header-content {
+    max-width: 1400px;
+    margin: auto;
+}
+
+.header h1 {
+    font-size: 26px;
+    margin-bottom: 4px;
+}
+
+.header p {
+    font-size: 14px;
+    color: #dbeafe;
+}
+
+/* ==============================
+   CONTAINER
+================================ */
+
+.container {
+    max-width: 1400px;
+    margin: 30px auto;
+    padding: 0 24px;
+}
+
+/* ==============================
+   SEARCH SECTION
+================================ */
+
+.search-section {
+    background: white;
+    padding: 25px;
+    border-radius: 12px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+    margin-bottom: 24px;
+}
+
+.search-section h2,
+.map-section h2,
+.recommendation-section h2 {
+    font-size: 20px;
+    margin-bottom: 8px;
+    color: #123c69;
+}
+
+.search-section > p {
+    color: #64748b;
+    font-size: 14px;
+    margin-bottom: 20px;
+}
+
+.input-group {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 18px;
+    margin-bottom: 20px;
+}
+
+.input-group label {
+    display: block;
+    font-size: 13px;
+    font-weight: bold;
+    margin-bottom: 7px;
+    color: #334155;
+}
+
+.input-group input,
+.input-group select {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    font-size: 14px;
+    outline: none;
+    background: white;
+}
+
+.input-group input:focus,
+.input-group select:focus {
+    border-color: #2563eb;
+}
+
+#searchButton {
+    padding: 12px 24px;
+    border: none;
+    border-radius: 7px;
+    background: #2563eb;
+    color: white;
+    font-size: 14px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+#searchButton:hover {
+    background: #1d4ed8;
+}
+
+#searchButton:disabled {
+    background: #94a3b8;
+    cursor: not-allowed;
+}
+
+#statusMessage {
+    margin-top: 12px;
+    font-size: 13px;
+    color: #64748b;
+}
+
+/* ==============================
+   SUMMARY
+================================ */
+
+.summary {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 18px;
+    margin-bottom: 24px;
+}
+
+.summary-card {
+    background: white;
+    padding: 22px;
+    border-radius: 12px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+    border-left: 4px solid #2563eb;
+}
+
+.summary-card h3 {
+    font-size: 14px;
+    color: #64748b;
+    font-weight: normal;
+}
+
+.summary-card p {
+    font-size: 28px;
+    font-weight: bold;
+    color: #123c69;
+    margin-top: 8px;
+}
+
+/* ==============================
+   MAP
+================================ */
+
+.map-section {
+    background: white;
+    padding: 25px;
+    border-radius: 12px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+    margin-bottom: 24px;
+}
+
+#map {
+    width: 100%;
+    height: 520px;
+    border-radius: 9px;
+    margin-top: 16px;
+    border: 1px solid #e2e8f0;
+}
+
+/* ==============================
+   RECOMMENDATION LIST
+================================ */
+
+.recommendation-section {
+    background: white;
+    padding: 25px;
+    border-radius: 12px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+    margin-bottom: 24px;
+}
+
+#recommendationList {
+    margin-top: 18px;
+}
+
+.recommendation-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 18px;
+    border: 1px solid #e2e8f0;
+    border-radius: 9px;
+    margin-bottom: 12px;
+    background: #ffffff;
+}
+
+.recommendation-info h3 {
+    font-size: 15px;
+    color: #1e293b;
+    margin-bottom: 5px;
+}
+
+.recommendation-info p {
+    font-size: 13px;
+    color: #64748b;
+}
+
+.recommendation-distance {
+    font-weight: bold;
+    color: #2563eb;
+    white-space: nowrap;
+}
+
+.rank {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    background: #dbeafe;
+    color: #1d4ed8;
+    border-radius: 50%;
+    font-weight: bold;
+    margin-right: 10px;
+}
+
+/* ==============================
+   FOOTER
+================================ */
+
+.footer {
+    text-align: center;
+    padding: 22px;
+    background: #123c69;
+    color: #dbeafe;
+    font-size: 13px;
+}
+
+/* ==============================
+   RESPONSIVE
+================================ */
+
+@media (max-width: 768px) {
+    .header {
+        padding: 20px;
+    }
+
+    .container {
+        padding: 0 14px;
+    }
+
+    .input-group {
+        grid-template-columns: 1fr;
+    }
+
+    .summary {
+        grid-template-columns: 1fr;
+    }
+
+    #map {
+        height: 400px;
+    }
+
+    .recommendation-card {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+}
+
+/* ==============================
+   AUTOCOMPLETE LOKASI
+================================ */
+
+.location-input-group {
+    grid-template-columns: 2fr 1fr;
+}
+
+.location-field {
+    position: relative;
+}
+
+.suggestions {
+    display: none;
+    position: absolute;
+    top: calc(100% + 5px);
+    left: 0;
+    width: 100%;
+    background: white;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    box-shadow: 0 5px 15px rgba(0, 0, 0, 0.12);
+    z-index: 1000;
+    max-height: 260px;
+    overflow-y: auto;
+}
+
+.suggestion-item {
+    display: block;
+    width: 100%;
+    padding: 12px;
+    border: none;
+    border-bottom: 1px solid #e2e8f0;
+    background: white;
+    text-align: left;
+    cursor: pointer;
+    color: #1e293b;
+}
+
+.suggestion-item:last-child {
+    border-bottom: none;
+}
+
+.suggestion-item:hover {
+    background: #eff6ff;
+}
+
+.suggestion-item strong {
+    display: block;
+    font-size: 14px;
+}
+
+.suggestion-item small {
+    display: block;
+    color: #64748b;
+    font-size: 12px;
+    margin-top: 4px;
+}
+
+@media (max-width: 768px) {
+    .location-input-group {
+        grid-template-columns: 1fr;
+    }
+}
