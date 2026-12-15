@@ -424,7 +424,7 @@ body {
 ================================ */
 
 .location-input-group {
-    grid-template-columns: 2fr 1fr;
+    grid-template-columns: 2fr 1fr 1.25fr;
 }
 
 .location-field {
@@ -481,5 +481,868 @@ body {
 @media (max-width: 768px) {
     .location-input-group {
         grid-template-columns: 1fr;
+    }
+}
+
+/* ==============================
+   UTILITAS & NAVIGASI HEADER
+================================ */
+
+.hidden {
+    display: none !important;
+}
+
+.header-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 16px;
+}
+
+.header-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.header-nav a {
+    color: #e2e8f0;
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 7px 13px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.12);
+    transition: background 0.2s, color 0.2s;
+}
+
+.header-nav a:hover {
+    background: rgba(255, 255, 255, 0.24);
+    color: #ffffff;
+}
+
+/* ==============================
+   KONTROL BOBOT POPULASI REKOMENDASI
+================================ */
+
+.weight-control {
+    background: #f8fafc;
+    border: 1px solid #dbeafe;
+    border-radius: 9px;
+    padding: 14px 16px;
+    margin-bottom: 18px;
+}
+
+.weight-control-header label {
+    display: block;
+    font-size: 13px;
+    color: #1e293b;
+    margin-bottom: 6px;
+}
+
+.weight-control .muted-note {
+    color: #64748b;
+    font-weight: normal;
+    margin-left: 6px;
+}
+
+.weight-control input[type="range"] {
+    width: 100%;
+    max-width: 420px;
+    accent-color: #2563eb;
+    cursor: pointer;
+}
+
+.control-help {
+    display: block;
+    margin-top: 6px;
+    font-size: 12px;
+    color: #475569;
+}
+
+/* ==============================
+   KONTROL LAYER PETA & LEGENDA GIS
+================================ */
+
+.map-subtitle {
+    display: block;
+    font-size: 13px;
+    color: #64748b;
+    margin-top: -4px;
+    margin-bottom: 4px;
+}
+
+.map-controls-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 14px;
+    padding: 12px 14px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 9px;
+}
+
+.layer-toggles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.toggle-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 11px;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 999px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #334155;
+    cursor: pointer;
+    user-select: none;
+    transition: border-color 0.2s, background-color 0.2s;
+}
+
+.toggle-chip:hover {
+    border-color: #2563eb;
+    background: #eff6ff;
+}
+
+.toggle-chip input[type="checkbox"] {
+    accent-color: #2563eb;
+    cursor: pointer;
+}
+
+.choropleth-mode-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #334155;
+}
+
+.choropleth-mode-group select {
+    padding: 6px 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    background: #ffffff;
+    font-size: 12.5px;
+    color: #1e293b;
+}
+
+.gis-legend {
+    background: rgba(255, 255, 255, 0.95);
+    padding: 10px 13px;
+    border-radius: 8px;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.16);
+    border: 1px solid #cbd5e1;
+    font-size: 12px;
+    line-height: 1.5;
+    color: #1e293b;
+    max-width: 235px;
+}
+
+.gis-legend h4 {
+    font-size: 12px;
+    color: #123c69;
+    margin-bottom: 6px;
+    border-bottom: 1px solid #e2e8f0;
+    padding-bottom: 4px;
+}
+
+.legend-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-bottom: 4px;
+}
+
+.legend-swatch {
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    flex-shrink: 0;
+    border: 1px solid rgba(15, 23, 42, 0.25);
+}
+
+.legend-swatch.circle {
+    border-radius: 50%;
+}
+
+.legend-swatch.dashed {
+    background: rgba(37, 99, 235, 0.12);
+    border: 1.5px dashed #2563eb;
+    border-radius: 50%;
+}
+
+.priority-pin {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: #dc2626;
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 700;
+    border: 2px solid #ffffff;
+    box-shadow: 0 2px 8px rgba(220, 38, 38, 0.45);
+}
+
+.popup-action-btn {
+    margin-top: 8px;
+    width: 100%;
+    padding: 6px 10px;
+    border: none;
+    border-radius: 6px;
+    background: #2563eb;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.popup-action-btn:hover {
+    background: #1d4ed8;
+}
+
+/* ==============================
+   BADGE POPULASI PADA REKOMENDASI
+================================ */
+
+.mode-badge,
+.source-badge {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: #eff6ff;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
+}
+
+.source-badge.offline {
+    background: #fef3c7;
+    color: #92400e;
+    border-color: #fde68a;
+}
+
+.source-badge.sample {
+    background: #f3e8ff;
+    color: #6b21a8;
+    border-color: #e9d5ff;
+}
+
+.badge-district {
+    background: #e0f2fe;
+    color: #075985;
+}
+
+.badge-load-low {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.badge-load-medium {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+.badge-load-high {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+.recommendation-score-pill {
+    display: inline-block;
+    margin-top: 5px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 700;
+    background: #eff6ff;
+    color: #1d4ed8;
+}
+
+/* ==============================
+   SEKSI ANALISIS POPULASI & STANDAR PEMETAAN
+================================ */
+
+.population-section {
+    background: #ffffff;
+    padding: 26px;
+    border-radius: 12px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+    margin-bottom: 28px;
+}
+
+.population-section h2 {
+    font-size: 20px;
+    color: #123c69;
+    margin-bottom: 6px;
+}
+
+.section-desc {
+    font-size: 13.5px;
+    color: #64748b;
+    max-width: 840px;
+}
+
+.standards-panel {
+    margin-top: 18px;
+    padding: 18px 20px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+}
+
+.standards-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 8px;
+}
+
+.standards-header h3 {
+    font-size: 16px;
+    color: #123c69;
+}
+
+.preset-selector {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #334155;
+}
+
+.preset-selector select {
+    padding: 8px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    background: #ffffff;
+    font-size: 13px;
+    color: #1e293b;
+}
+
+.preset-description {
+    font-size: 13px;
+    color: #475569;
+    margin-bottom: 14px;
+}
+
+.standards-controls-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+}
+
+.standard-control-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 9px;
+    padding: 14px;
+}
+
+.control-label-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.control-label-row label {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #334155;
+}
+
+.control-label-row strong {
+    font-size: 13.5px;
+    color: #2563eb;
+    white-space: nowrap;
+}
+
+.standard-control-card input[type="range"] {
+    width: 100%;
+    accent-color: #2563eb;
+    cursor: pointer;
+}
+
+.standard-control-card small {
+    display: block;
+    margin-top: 6px;
+    font-size: 11.5px;
+    color: #64748b;
+    line-height: 1.45;
+}
+
+.standards-reference-box {
+    margin-top: 14px;
+    background: #ffffff;
+    border: 1px solid #dbeafe;
+    border-radius: 9px;
+    padding: 12px 16px;
+}
+
+.standards-reference-box summary {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #123c69;
+    cursor: pointer;
+}
+
+.reference-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+    margin-top: 12px;
+}
+
+.reference-item {
+    background: #f8fafc;
+    border-left: 3px solid #2563eb;
+    padding: 10px 12px;
+    border-radius: 6px;
+}
+
+.reference-item h4 {
+    font-size: 13px;
+    color: #1e293b;
+    margin-bottom: 4px;
+}
+
+.reference-item p {
+    font-size: 12px;
+    color: #475569;
+    line-height: 1.5;
+}
+
+/* KPI Grid */
+.kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+    margin-top: 20px;
+}
+
+.kpi-card {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-top: 4px solid #123c69;
+    border-radius: 10px;
+    padding: 16px;
+}
+
+.kpi-card.kpi-blue {
+    border-top-color: #2563eb;
+}
+
+.kpi-card.kpi-amber {
+    border-top-color: #ea580c;
+}
+
+.kpi-card.kpi-purple {
+    border-top-color: #7c3aed;
+}
+
+.kpi-label {
+    display: block;
+    font-size: 12px;
+    font-weight: 700;
+    color: #64748b;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+}
+
+.kpi-value {
+    display: block;
+    font-size: 22px;
+    color: #123c69;
+    margin: 6px 0 4px;
+}
+
+.kpi-sub {
+    display: block;
+    font-size: 12px;
+    color: #475569;
+    line-height: 1.4;
+}
+
+/* Two-column charts & priority */
+.analysis-two-col {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    gap: 18px;
+    margin-top: 20px;
+}
+
+.analysis-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 18px;
+}
+
+.analysis-card h3 {
+    font-size: 16px;
+    color: #123c69;
+    margin-bottom: 4px;
+}
+
+.card-subtitle {
+    font-size: 12.5px;
+    color: #64748b;
+    margin-bottom: 14px;
+}
+
+/* Region Bar Chart */
+.region-chart {
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+}
+
+.region-row {
+    padding-bottom: 10px;
+    border-bottom: 1px dashed #e2e8f0;
+}
+
+.region-row:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+}
+
+.region-row-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 13px;
+    margin-bottom: 6px;
+}
+
+.region-row-top strong {
+    color: #1e293b;
+}
+
+.region-row-meta {
+    font-size: 12px;
+    color: #475569;
+}
+
+.region-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.bar-track-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11.5px;
+    color: #64748b;
+}
+
+.bar-label-col {
+    width: 66px;
+    flex-shrink: 0;
+}
+
+.bar-track {
+    flex: 1;
+    height: 10px;
+    background: #f1f5f9;
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    transition: width 0.35s ease;
+}
+
+.bar-fill.existing {
+    background: #2563eb;
+}
+
+.bar-fill.ideal {
+    background: #f59e0b;
+}
+
+.bar-val-col {
+    width: 58px;
+    text-align: right;
+    font-weight: 700;
+    color: #334155;
+    flex-shrink: 0;
+}
+
+/* Top 5 Priority List */
+.priority-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.priority-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 14px;
+    border: 1px solid #fecaca;
+    background: #fef2f2;
+    border-radius: 9px;
+    cursor: pointer;
+    transition: transform 0.15s, box-shadow 0.15s, border-color 0.15s;
+}
+
+.priority-item:hover {
+    border-color: #dc2626;
+    box-shadow: 0 3px 10px rgba(220, 38, 38, 0.12);
+    transform: translateY(-1px);
+}
+
+.priority-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.priority-rank-badge {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: #dc2626;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.priority-info strong {
+    display: block;
+    font-size: 14px;
+    color: #7f1d1d;
+}
+
+.priority-info small {
+    display: block;
+    font-size: 12px;
+    color: #991b1b;
+}
+
+.priority-right {
+    text-align: right;
+    flex-shrink: 0;
+}
+
+.priority-score {
+    display: block;
+    font-size: 15px;
+    font-weight: 700;
+    color: #dc2626;
+}
+
+.priority-right small {
+    font-size: 11px;
+    color: #7f1d1d;
+}
+
+/* Tabel 31 Kecamatan */
+.table-card {
+    margin-top: 20px;
+}
+
+.table-header-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.small-button {
+    padding: 8px 14px;
+    font-size: 12.5px;
+}
+
+.table-filters {
+    display: grid;
+    grid-template-columns: 1.5fr 1fr 1fr 1.2fr;
+    gap: 10px;
+    margin-bottom: 14px;
+}
+
+.table-filters input,
+.table-filters select {
+    padding: 9px 11px;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    font-size: 13px;
+    background: #ffffff;
+    color: #1e293b;
+}
+
+.table-responsive {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+}
+
+.district-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+    min-width: 960px;
+}
+
+.district-table thead th {
+    background: #f1f5f9;
+    color: #123c69;
+    font-weight: 700;
+    text-align: left;
+    padding: 10px 11px;
+    border-bottom: 1px solid #cbd5e1;
+    white-space: nowrap;
+}
+
+.district-table thead th.num,
+.district-table tbody td.num {
+    text-align: right;
+    white-space: nowrap;
+}
+
+.district-table tbody tr {
+    border-bottom: 1px solid #e2e8f0;
+    cursor: pointer;
+    transition: background-color 0.15s;
+}
+
+.district-table tbody tr:hover {
+    background: #eff6ff;
+}
+
+.district-table tbody td {
+    padding: 9px 11px;
+    color: #334155;
+}
+
+.district-table tbody td strong {
+    color: #0f172a;
+}
+
+.table-empty {
+    text-align: center;
+    padding: 20px !important;
+    color: #64748b;
+}
+
+.status-pill {
+    display: inline-block;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.status-pill.status-defisit {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+.status-pill.status-cukup {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+.status-pill.status-terpenuhi {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.gap-negative {
+    color: #dc2626;
+    font-weight: 700;
+}
+
+.gap-positive {
+    color: #16a34a;
+    font-weight: 700;
+}
+
+.priority-meter {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.priority-meter-bar {
+    width: 48px;
+    height: 7px;
+    background: #e2e8f0;
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.priority-meter-fill {
+    height: 100%;
+    border-radius: 999px;
+}
+
+/* Responsive additions */
+@media (max-width: 1024px) {
+    .standards-controls-grid,
+    .reference-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .kpi-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .analysis-two-col {
+        grid-template-columns: 1fr;
+    }
+
+    .table-filters {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media (max-width: 768px) {
+    .kpi-grid,
+    .table-filters {
+        grid-template-columns: 1fr;
+    }
+
+    .map-controls-bar {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .population-section {
+        padding: 18px;
     }
 }

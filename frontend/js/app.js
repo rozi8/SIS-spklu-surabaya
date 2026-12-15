@@ -3,6 +3,22 @@
 // ==========================================
 
 const API_BASE_URL = "http://127.0.0.1:8000/api";
+const PopAnalysis = window.SurabayaPopulationAnalysis;
+
+const DEFAULT_USER_LOCATION = {
+    latitude: -7.332100,
+    longitude: 112.788300,
+    label: "UPN Veteran Jawa Timur, Jl. Rungkut Madya, Gn. Anyar, Kec. Gn. Anyar, Surabaya, Jawa Timur 60294"
+};
+
+// Offset pencarian titik jalan terhubung terdekat jika koordinat jatuh pada
+// jalan internal kampus / jalan buntu / subgraf terputus (~55m hingga ~450m)
+const ROAD_SNAP_OFFSETS = [
+    [0.0005, 0], [-0.0005, 0], [0, 0.0005], [0, -0.0005],
+    [0.0012, 0], [-0.0012, 0], [0, 0.0012], [0, -0.0012],
+    [0.0025, 0], [-0.0025, 0], [0, 0.0025], [0, -0.0025],
+    [0.0040, 0], [-0.0040, 0], [0, 0.0040], [0, -0.0040]
+];
 
 const ROUTE_COLORS = [
     "#2563eb",
@@ -12,13 +28,17 @@ const ROUTE_COLORS = [
     "#dc2626"
 ];
 
-const map = L.map("map").setView([-7.2575, 112.7521], 13);
+const map = L.map("map").setView([-7.265, 112.742], 12);
 
 L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
     attribution: '&copy; OpenStreetMap contributors'
 }).addTo(map);
 
+// Urutan layer dari bawah ke atas
+const districtPopulationLayer = L.layerGroup().addTo(map);
+const serviceBufferLayer = L.layerGroup().addTo(map);
 const allStationsLayer = L.layerGroup().addTo(map);
+const priorityZoneLayer = L.layerGroup().addTo(map);
 const routeLayer = L.layerGroup().addTo(map);
 const markerLayer = L.layerGroup().addTo(map);
 
@@ -30,18 +50,57 @@ const markerLayer = L.layerGroup().addTo(map);
 const locationInput = document.getElementById("locationInput");
 const suggestions = document.getElementById("locationSuggestions");
 const limitInput = document.getElementById("limit");
+const rankingModeInput = document.getElementById("rankingMode");
+const populationWeightControl = document.getElementById("populationWeightControl");
+const populationWeightRange = document.getElementById("populationWeightRange");
+const populationWeightLabel = document.getElementById("populationWeightLabel");
+const distanceWeightLabel = document.getElementById("distanceWeightLabel");
+const rankingModeBadge = document.getElementById("rankingModeBadge");
+
 const searchButton = document.getElementById("searchButton");
 const gpsButton = document.getElementById("gpsButton");
+const sampleModeButton = document.getElementById("sampleModeButton");
 const statusMessage = document.getElementById("statusMessage");
+
+// Kontrol Layer Peta
+const toggleDistrictLayer = document.getElementById("toggleDistrictLayer");
+const toggleBufferLayer = document.getElementById("toggleBufferLayer");
+const togglePriorityLayer = document.getElementById("togglePriorityLayer");
+const toggleStationsLayer = document.getElementById("toggleStationsLayer");
+const bufferRadiusChipLabel = document.getElementById("bufferRadiusChipLabel");
+const mapVisualModeSelect = document.getElementById("mapVisualMode");
+
+// Kontrol Standar Pemetaan & Analisis Populasi
+const dataSourceBadge = document.getElementById("dataSourceBadge");
+const standardPresetSelect = document.getElementById("standardPreset");
+const standardPresetDesc = document.getElementById("standardPresetDesc");
+const stdPopRatioInput = document.getElementById("stdPopRatio");
+const stdPopRatioValue = document.getElementById("stdPopRatioValue");
+const stdServiceRadiusInput = document.getElementById("stdServiceRadius");
+const stdServiceRadiusValue = document.getElementById("stdServiceRadiusValue");
+const stdHighDensityInput = document.getElementById("stdHighDensity");
+const stdHighDensityValue = document.getElementById("stdHighDensityValue");
+
+// Filter & Ekspor Tabel
+const districtSearchInput = document.getElementById("districtSearchInput");
+const regionFilterSelect = document.getElementById("regionFilter");
+const statusFilterSelect = document.getElementById("statusFilter");
+const districtSortSelect = document.getElementById("districtSort");
+const exportCsvButton = document.getElementById("exportCsvButton");
 
 let selectedLocation = null;
 let searchTimeout = null;
 let previewOriginMarker = null;
 let cachedStations = [];
 let lastSuggestionFeatures = [];
+let currentAnalysis = null;
+let lastRecommendationPayload = null;
+let isUsingSampleStations = false;
 
 // Menyimpan referensi layer per peringkat agar kartu rekomendasi interaktif
 const interactiveLayersByRank = new Map();
+// Menyimpan referensi lingkaran kecamatan berdasarkan ID agar klik tabel bisa fokus peta
+const districtLayersById = new Map();
 
 
 // ==========================================
@@ -60,6 +119,23 @@ function escapeHtml(text) {
         .replace(/'/g, "&#039;");
 }
 
+function formatNumberId(num) {
+    if (num === null || num === undefined || isNaN(num)) {
+        return "-";
+    }
+    return Number(num).toLocaleString("id-ID");
+}
+
+function formatDecimalId(num, digits = 1) {
+    if (num === null || num === undefined || isNaN(num)) {
+        return "-";
+    }
+    return Number(num).toLocaleString("id-ID", {
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits
+    });
+}
+
 function formatDistance(distance) {
     if (distance >= 1000) {
         return (distance / 1000).toFixed(2) + " km";
@@ -74,6 +150,19 @@ function formatPower(powerKw) {
     return `${Number(powerKw)} kW`;
 }
 
+function getDistrictInfoForStation(station) {
+    if (!PopAnalysis || !currentAnalysis) {
+        return null;
+    }
+    const key = String(station.ocm_id || `${station.latitude},${station.longitude}`);
+    const districtId = currentAnalysis.stationDistrictMap.get(key);
+    if (districtId && currentAnalysis.districtById.has(districtId)) {
+        return currentAnalysis.districtById.get(districtId);
+    }
+    const matched = PopAnalysis.assignDistrictForStation(station);
+    return currentAnalysis.districtById.get(matched.id) || null;
+}
+
 function buildStationPopupHtml(station, rank = null) {
     const rankHeading = rank
         ? `<div class="popup-title">Rekomendasi #${rank}: ${escapeHtml(station.nama)}</div>`
@@ -83,16 +172,37 @@ function buildStationPopupHtml(station, rank = null) {
         ? `<div><b>Jarak Rute:</b> ${formatDistance(station.jarak_rute_meter)}</div>`
         : "";
 
+    const district = getDistrictInfoForStation(station);
+    let populationLines = "";
+    if (district) {
+        const ratioText = district.rasioAktual
+            ? `1 : ${formatNumberId(district.rasioAktual)} jiwa`
+            : `${formatNumberId(district.penduduk)} jiwa`;
+        populationLines = `
+            <hr style="border:none;border-top:1px solid #e2e8f0;margin:6px 0;">
+            <div><b>Kecamatan:</b> ${escapeHtml(district.nama)} (${escapeHtml(district.wilayah)})</div>
+            <div><b>Populasi / Kepadatan:</b> ${formatNumberId(district.penduduk)} jiwa (${formatNumberId(district.kepadatan)} /km²)</div>
+            <div><b>Beban Layanan Wilayah:</b> ${escapeHtml(ratioText)}</div>
+            <div><b>Status Pemetaan:</b> ${escapeHtml(district.statusLabel)}</div>
+        `;
+    }
+
+    const scoreLine = station.skor_terpadu !== undefined && rankingModeInput.value === "population_weighted"
+        ? `<div><b>Skor Terpadu (Jarak+Populasi):</b> ${station.skor_terpadu} / 100</div>`
+        : "";
+
     return `
         <div class="popup-content">
             ${rankHeading}
             <div class="popup-meta">
                 <div><b>Alamat:</b> ${escapeHtml(station.alamat || "Surabaya")}</div>
                 ${distanceLine}
+                ${scoreLine}
                 <div><b>Operator:</b> ${escapeHtml(station.operator || "-")}</div>
                 <div><b>Daya:</b> ${escapeHtml(formatPower(station.daya_kw))}</div>
                 <div><b>Konektor:</b> ${escapeHtml(station.konektor || "-")}</div>
                 <div><b>Akses:</b> ${escapeHtml(station.akses || "Publik")}</div>
+                ${populationLines}
                 <div><small>OCM ID: ${escapeHtml(station.ocm_id)}</small></div>
             </div>
         </div>
@@ -101,7 +211,526 @@ function buildStationPopupHtml(station, rank = null) {
 
 
 // ==========================================
-// 4. MEMUAT SELURUH TITIK SPKLU PADA PETA AWAL
+// 4. LEGENDA DINAMIS PETA GIS
+// ==========================================
+
+const gisLegendControl = L.control({ position: "bottomright" });
+
+gisLegendControl.onAdd = function () {
+    const div = L.DomUtil.create("div", "gis-legend");
+    div.id = "gisLegendContent";
+    L.DomEvent.disableClickPropagation(div);
+    return div;
+};
+
+gisLegendControl.addTo(map);
+
+function updateMapLegend() {
+    const container = document.getElementById("gisLegendContent");
+    if (!container) return;
+
+    const mode = mapVisualModeSelect ? mapVisualModeSelect.value : "status";
+    const radiusKm = currentAnalysis ? currentAnalysis.standards.serviceRadiusKm : 3.0;
+    const highDensity = currentAnalysis ? currentAnalysis.standards.highDensityThreshold : 12000;
+
+    let itemsHtml = "";
+    if (mode === "status") {
+        itemsHtml = `
+            <h4>Legenda: Status Pemetaan</h4>
+            <div class="legend-item"><span class="legend-swatch" style="background:#ef4444;"></span> Defisit / Prioritas Tinggi</div>
+            <div class="legend-item"><span class="legend-swatch" style="background:#f59e0b;"></span> Perlu Penguatan</div>
+            <div class="legend-item"><span class="legend-swatch" style="background:#16a34a;"></span> Terpenuhi Sesuai Standar</div>
+        `;
+    } else if (mode === "density") {
+        itemsHtml = `
+            <h4>Legenda: Kepadatan Penduduk</h4>
+            <div class="legend-item"><span class="legend-swatch" style="background:#991b1b;"></span> &ge; ${formatNumberId(highDensity)} jiwa/km² (Sangat Padat)</div>
+            <div class="legend-item"><span class="legend-swatch" style="background:#ea580c;"></span> ${formatNumberId(Math.round(highDensity * 0.65))}–${formatNumberId(highDensity)} jiwa/km²</div>
+            <div class="legend-item"><span class="legend-swatch" style="background:#eab308;"></span> ${formatNumberId(Math.round(highDensity * 0.35))}–${formatNumberId(Math.round(highDensity * 0.65))} jiwa/km²</div>
+            <div class="legend-item"><span class="legend-swatch" style="background:#38bdf8;"></span> &lt; ${formatNumberId(Math.round(highDensity * 0.35))} jiwa/km² (Rendah)</div>
+        `;
+    } else {
+        itemsHtml = `
+            <h4>Legenda: Jumlah Populasi</h4>
+            <div class="legend-item"><span class="legend-swatch" style="background:#581c87;"></span> &ge; 150.000 jiwa</div>
+            <div class="legend-item"><span class="legend-swatch" style="background:#7c3aed;"></span> 100.000–149.999 jiwa</div>
+            <div class="legend-item"><span class="legend-swatch" style="background:#3b82f6;"></span> 65.000–99.999 jiwa</div>
+            <div class="legend-item"><span class="legend-swatch" style="background:#93c5fd;"></span> &lt; 65.000 jiwa</div>
+        `;
+    }
+
+    container.innerHTML = `
+        ${itemsHtml}
+        <hr style="border:none;border-top:1px solid #e2e8f0;margin:6px 0;">
+        <div class="legend-item"><span class="legend-swatch circle" style="background:#475569;"></span> Titik SPKLU Eksisting</div>
+        <div class="legend-item"><span class="legend-swatch dashed"></span> Buffer Layanan (${formatDecimalId(radiusKm, 1)} km)</div>
+        <div class="legend-item"><span class="legend-swatch circle" style="background:#dc2626;"></span> Top 5 Prioritas Baru</div>
+    `;
+}
+
+
+// ==========================================
+// 5. LAYER POPULASI, BUFFER STANDAR & PRIORITAS
+// ==========================================
+
+function getDistrictFillColor(district, mode, highDensityThreshold) {
+    if (mode === "density") {
+        if (district.kepadatan >= highDensityThreshold) return "#991b1b";
+        if (district.kepadatan >= highDensityThreshold * 0.65) return "#ea580c";
+        if (district.kepadatan >= highDensityThreshold * 0.35) return "#eab308";
+        return "#38bdf8";
+    }
+
+    if (mode === "population") {
+        if (district.penduduk >= 150000) return "#581c87";
+        if (district.penduduk >= 100000) return "#7c3aed";
+        if (district.penduduk >= 65000) return "#3b82f6";
+        return "#93c5fd";
+    }
+
+    // Default: status standar pemetaan
+    if (district.statusKey === "defisit") return "#ef4444";
+    if (district.statusKey === "cukup") return "#f59e0b";
+    return "#16a34a";
+}
+
+function buildDistrictPopupHtml(district, clickedLatLng = null) {
+    const targetLat = clickedLatLng ? Number(clickedLatLng.lat.toFixed(6)) : district.lat;
+    const targetLng = clickedLatLng ? Number(clickedLatLng.lng.toFixed(6)) : district.lng;
+    const ratioLabel = district.rasioAktual
+        ? `1 : ${formatNumberId(district.rasioAktual)} jiwa`
+        : "Belum ada SPKLU (Defisit Penuh)";
+    const nearestText = district.nearestSpkluKm !== null
+        ? `${formatDecimalId(district.nearestSpkluKm, 2)} km (${district.tercakupRadius ? "Tercakup" : "Di luar radius"})`
+        : "Belum ada data SPKLU";
+
+    return `
+        <div class="popup-content">
+            <div class="popup-title">Kecamatan ${escapeHtml(district.nama)}</div>
+            <div class="popup-meta">
+                <div><b>Wilayah:</b> ${escapeHtml(district.wilayah)}</div>
+                <div><b>Populasi:</b> ${formatNumberId(district.penduduk)} jiwa</div>
+                <div><b>Luas / Kepadatan:</b> ${formatDecimalId(district.luas_km2, 2)} km² (${formatNumberId(district.kepadatan)} jiwa/km²)</div>
+                <hr style="border:none;border-top:1px solid #e2e8f0;margin:6px 0;">
+                <div><b>SPKLU Eksisting:</b> ${district.spkluCount} unit</div>
+                <div><b>Kebutuhan Standar:</b> ${district.spkluIdeal} unit (Selisih: ${district.selisih >= 0 ? "+" + district.selisih : district.selisih})</div>
+                <div><b>Beban Populasi/SPKLU:</b> ${escapeHtml(ratioLabel)}</div>
+                <div><b>SPKLU Terdekat:</b> ${escapeHtml(nearestText)}</div>
+                <div><b>Skor Prioritas GIS:</b> <b>${district.skorPrioritas} / 100</b></div>
+                <div><b>Status Pemetaan:</b> <b>${escapeHtml(district.statusLabel)}</b></div>
+                <button
+                    type="button"
+                    class="popup-action-btn"
+                    data-origin-lat="${targetLat}"
+                    data-origin-lng="${targetLng}"
+                    data-origin-label="Kec. ${escapeHtml(district.nama)}, Surabaya"
+                >
+                    Jadikan Lokasi Asal Pencarian
+                </button>
+            </div>
+        </div>
+    `;
+}
+
+function renderAllStationsMarkers() {
+    allStationsLayer.clearLayers();
+
+    cachedStations.forEach(station => {
+        const lat = Number(station.latitude);
+        const lng = Number(station.longitude);
+        if (isNaN(lat) || isNaN(lng)) return;
+
+        const marker = L.circleMarker([lat, lng], {
+            radius: 6,
+            color: "#1e293b",
+            fillColor: "#64748b",
+            fillOpacity: 0.9,
+            weight: 1.5
+        }).addTo(allStationsLayer);
+
+        marker.bindPopup(() => buildStationPopupHtml(station));
+    });
+}
+
+function renderPopulationMapLayers() {
+    if (!currentAnalysis) return;
+
+    districtPopulationLayer.clearLayers();
+    serviceBufferLayer.clearLayers();
+    priorityZoneLayer.clearLayers();
+    districtLayersById.clear();
+
+    const mode = mapVisualModeSelect ? mapVisualModeSelect.value : "status";
+    const { serviceRadiusKm, highDensityThreshold } = currentAnalysis.standards;
+
+    if (bufferRadiusChipLabel) {
+        bufferRadiusChipLabel.textContent = formatDecimalId(serviceRadiusKm, 1);
+    }
+
+    // 1. Layer Zona Populasi 31 Kecamatan
+    currentAnalysis.districts.forEach(district => {
+        const fillColor = getDistrictFillColor(district, mode, highDensityThreshold);
+        const circle = L.circle([district.lat, district.lng], {
+            radius: district.areaRadiusMeters,
+            color: fillColor,
+            weight: 1.5,
+            opacity: 0.85,
+            fillColor: fillColor,
+            fillOpacity: 0.28
+        }).addTo(districtPopulationLayer);
+
+        circle.bindTooltip(
+            `<b>Kec. ${escapeHtml(district.nama)}</b><br>` +
+            `${formatNumberId(district.penduduk)} jiwa • ${formatNumberId(district.kepadatan)}/km²<br>` +
+            `SPKLU: ${district.spkluCount}/${district.spkluIdeal} (${escapeHtml(district.statusLabel)})`,
+            { direction: "top", sticky: true }
+        );
+
+        circle.on("click", event => {
+            L.DomEvent.stopPropagation(event);
+            const popupHtml = buildDistrictPopupHtml(district, event.latlng);
+            circle.bindPopup(popupHtml).openPopup(event.latlng);
+        });
+
+        districtLayersById.set(district.id, { circle, district });
+    });
+
+    // 2. Layer Buffer Radius Layanan SPKLU
+    const bufferMeters = serviceRadiusKm * 1000;
+    cachedStations.forEach(station => {
+        const lat = Number(station.latitude);
+        const lng = Number(station.longitude);
+        if (isNaN(lat) || isNaN(lng)) return;
+
+        L.circle([lat, lng], {
+            radius: bufferMeters,
+            color: "#2563eb",
+            weight: 1.3,
+            dashArray: "5, 5",
+            opacity: 0.65,
+            fillColor: "#3b82f6",
+            fillOpacity: 0.08,
+            interactive: false
+        }).addTo(serviceBufferLayer);
+    });
+
+    // 3. Layer Top 5 Titik Prioritas Pembangunan SPKLU Baru
+    currentAnalysis.topPriorityDistricts.forEach((district, index) => {
+        const rank = index + 1;
+        const icon = L.divIcon({
+            className: "priority-div-icon",
+            html: `<div class="priority-pin" title="Prioritas #${rank}: Kec. ${escapeHtml(district.nama)}">P${rank}</div>`,
+            iconSize: [26, 26],
+            iconAnchor: [13, 13]
+        });
+
+        const marker = L.marker([district.lat, district.lng], { icon }).addTo(priorityZoneLayer);
+        marker.bindPopup(() => buildDistrictPopupHtml(district));
+    });
+
+    // Pastikan stasiun juga diperbarui popup-nya sesuai analisis terbaru
+    renderAllStationsMarkers();
+    syncMapLayerVisibility();
+    updateMapLegend();
+}
+
+function syncMapLayerVisibility() {
+    const syncLayer = (checkbox, layer) => {
+        if (!checkbox) return;
+        if (checkbox.checked) {
+            if (!map.hasLayer(layer)) map.addLayer(layer);
+        } else {
+            if (map.hasLayer(layer)) map.removeLayer(layer);
+        }
+    };
+
+    syncLayer(toggleDistrictLayer, districtPopulationLayer);
+    syncLayer(toggleBufferLayer, serviceBufferLayer);
+    syncLayer(togglePriorityLayer, priorityZoneLayer);
+    syncLayer(toggleStationsLayer, allStationsLayer);
+}
+
+// Delegasi event klik tombol "Jadikan Lokasi Asal Pencarian" di dalam popup Leaflet
+document.addEventListener("click", event => {
+    const btn = event.target.closest(".popup-action-btn");
+    if (!btn) return;
+    const lat = Number(btn.dataset.originLat);
+    const lng = Number(btn.dataset.originLng);
+    const label = btn.dataset.originLabel || `Titik Peta (${lat}, ${lng})`;
+    if (!isNaN(lat) && !isNaN(lng)) {
+        map.closePopup();
+        setOriginLocation(lat, lng, label, false);
+    }
+});
+
+
+// ==========================================
+// 6. DASHBOARD ANALISIS POPULASI & TABEL 31 KECAMATAN
+// ==========================================
+
+function getActiveStandardOptions() {
+    return {
+        populationPerSpklu: Number(stdPopRatioInput.value) || 50000,
+        serviceRadiusKm: Number(stdServiceRadiusInput.value) || 3.0,
+        highDensityThreshold: Number(stdHighDensityInput.value) || 12000
+    };
+}
+
+function updateStandardControlLabels() {
+    const opts = getActiveStandardOptions();
+    stdPopRatioValue.textContent = `1 : ${formatNumberId(opts.populationPerSpklu)} jiwa`;
+    stdServiceRadiusValue.textContent = `${formatDecimalId(opts.serviceRadiusKm, 1)} km`;
+    stdHighDensityValue.textContent = `${formatNumberId(opts.highDensityThreshold)} jiwa/km²`;
+}
+
+function renderKpiSummary(analysis) {
+    const { summary, standards } = analysis;
+
+    document.getElementById("kpiTotalPopulation").textContent =
+        `${formatNumberId(summary.totalPenduduk)} jiwa`;
+    document.getElementById("kpiCityDensity").textContent =
+        `Luas ${formatDecimalId(summary.totalLuas, 2)} km² • Kepadatan ${formatNumberId(summary.kepadatanKota)} jiwa/km²`;
+
+    document.getElementById("kpiIdealVsExisting").textContent =
+        `${summary.totalSpkluEksisting} / ${summary.totalSpkluIdeal} unit`;
+    document.getElementById("kpiCityRatio").textContent = summary.rasioKota
+        ? `Rasio aktual 1 : ${formatNumberId(summary.rasioKota)} (Defisit kec.: ${summary.totalDefisitKota} unit)`
+        : `Belum ada SPKLU aktif (Kebutuhan standar: ${summary.totalSpkluIdeal} unit)`;
+
+    document.getElementById("kpiPopulationCoverage").textContent =
+        `${formatDecimalId(summary.persenCakupanPopulasi, 1)}%`;
+    document.getElementById("kpiStatusBreakdown").textContent =
+        `Radius ${formatDecimalId(standards.serviceRadiusKm, 1)} km • Defisit: ${summary.countDefisit} | Penguatan: ${summary.countCukup} | Terpenuhi: ${summary.countTerpenuhi}`;
+
+    document.getElementById("kpiCorrelation").textContent =
+        `r = ${summary.korelasiPopulasi >= 0 ? "+" : ""}${summary.korelasiPopulasi.toFixed(2)}`;
+    document.getElementById("kpiCorrelationNote").textContent =
+        `${summary.interpretasiKorelasi.label} — ${summary.interpretasiKorelasi.detail}`;
+}
+
+function renderRegionChart(regionSummary) {
+    const container = document.getElementById("regionChartContainer");
+    if (!container) return;
+
+    const maxUnits = Math.max(
+        1,
+        ...regionSummary.map(r => Math.max(r.spklu, r.ideal))
+    );
+
+    container.innerHTML = regionSummary
+        .map(region => {
+            const existingPct = Math.round((region.spklu / maxUnits) * 100);
+            const idealPct = Math.round((region.ideal / maxUnits) * 100);
+
+            return `
+                <div class="region-row">
+                    <div class="region-row-top">
+                        <strong>${escapeHtml(region.wilayah)} (${region.jumlahKecamatan} Kec.)</strong>
+                        <span class="region-row-meta">
+                            ${formatNumberId(region.penduduk)} jiwa • ${formatNumberId(region.kepadatan)}/km²
+                        </span>
+                    </div>
+                    <div class="region-bars">
+                        <div class="bar-track-wrap">
+                            <span class="bar-label-col">Eksisting</span>
+                            <div class="bar-track">
+                                <div class="bar-fill existing" style="width: ${existingPct}%"></div>
+                            </div>
+                            <span class="bar-val-col">${region.spklu} unit</span>
+                        </div>
+                        <div class="bar-track-wrap">
+                            <span class="bar-label-col">Standar</span>
+                            <div class="bar-track">
+                                <div class="bar-fill ideal" style="width: ${idealPct}%"></div>
+                            </div>
+                            <span class="bar-val-col">${region.ideal} unit</span>
+                        </div>
+                    </div>
+                </div>
+            `;
+        })
+        .join("");
+}
+
+function renderPriorityDistrictList(topDistricts) {
+    const container = document.getElementById("priorityDistrictList");
+    if (!container) return;
+
+    if (!topDistricts || topDistricts.length === 0) {
+        container.innerHTML = `<p class="card-subtitle">Seluruh kecamatan telah memenuhi standar pemetaan saat ini.</p>`;
+        return;
+    }
+
+    container.innerHTML = "";
+
+    topDistricts.forEach((district, idx) => {
+        const item = document.createElement("div");
+        item.className = "priority-item";
+        item.innerHTML = `
+            <div class="priority-left">
+                <span class="priority-rank-badge">P${idx + 1}</span>
+                <div class="priority-info">
+                    <strong>Kec. ${escapeHtml(district.nama)} (${escapeHtml(district.wilayah)})</strong>
+                    <small>
+                        ${formatNumberId(district.penduduk)} jiwa • ${formatNumberId(district.kepadatan)}/km² •
+                        Eksisting ${district.spkluCount} vs Ideal ${district.spkluIdeal} unit
+                    </small>
+                </div>
+            </div>
+            <div class="priority-right">
+                <span class="priority-score">${district.skorPrioritas}/100</span>
+                <small>Kurang ${district.defisitCount} unit</small>
+            </div>
+        `;
+
+        item.addEventListener("click", () => {
+            focusDistrictOnMap(district.id);
+        });
+
+        container.appendChild(item);
+    });
+}
+
+function renderDistrictTable() {
+    const tbody = document.getElementById("districtTableBody");
+    if (!tbody || !currentAnalysis) return;
+
+    const query = (districtSearchInput.value || "").trim().toLowerCase();
+    const regionVal = regionFilterSelect.value;
+    const statusVal = statusFilterSelect.value;
+    const sortVal = districtSortSelect.value;
+
+    let rows = currentAnalysis.districts.filter(d => {
+        const matchQuery =
+            !query ||
+            d.nama.toLowerCase().includes(query) ||
+            d.wilayah.toLowerCase().includes(query);
+        const matchRegion = regionVal === "all" || d.wilayah === regionVal;
+        const matchStatus = statusVal === "all" || d.statusKey === statusVal;
+        return matchQuery && matchRegion && matchStatus;
+    });
+
+    rows = [...rows].sort((a, b) => {
+        switch (sortVal) {
+            case "pop_desc":
+                return b.penduduk - a.penduduk;
+            case "density_desc":
+                return b.kepadatan - a.kepadatan;
+            case "deficit_desc":
+                return b.defisitCount - a.defisitCount || b.penduduk - a.penduduk;
+            case "name_asc":
+                return a.nama.localeCompare(b.nama, "id");
+            case "priority_desc":
+            default:
+                return b.skorPrioritas - a.skorPrioritas || b.penduduk - a.penduduk;
+        }
+    });
+
+    if (rows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="12" class="table-empty">Tidak ada kecamatan yang sesuai dengan filter.</td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = "";
+
+    rows.forEach(d => {
+        const tr = document.createElement("tr");
+        const gapClass = d.selisih < 0 ? "gap-negative" : "gap-positive";
+        const gapText = d.selisih > 0 ? `+${d.selisih}` : String(d.selisih);
+        const bebanText = d.rasioAktual !== null ? `1 : ${formatNumberId(d.rasioAktual)}` : "Kosong";
+        const nearestText = d.nearestSpkluKm !== null ? `${formatDecimalId(d.nearestSpkluKm, 2)} km` : "-";
+        const barColor =
+            d.skorPrioritas >= 65 ? "#dc2626" : d.skorPrioritas >= 40 ? "#f59e0b" : "#16a34a";
+
+        tr.innerHTML = `
+            <td><strong>${escapeHtml(d.nama)}</strong></td>
+            <td>${escapeHtml(d.wilayah)}</td>
+            <td class="num">${formatNumberId(d.penduduk)}</td>
+            <td class="num">${formatDecimalId(d.luas_km2, 2)}</td>
+            <td class="num">${formatNumberId(d.kepadatan)}</td>
+            <td class="num"><strong>${d.spkluCount}</strong></td>
+            <td class="num">${d.spkluIdeal}</td>
+            <td class="num ${gapClass}">${gapText}</td>
+            <td class="num">${escapeHtml(bebanText)}</td>
+            <td class="num">${escapeHtml(nearestText)}</td>
+            <td class="num">
+                <span class="priority-meter">
+                    <span class="priority-meter-bar">
+                        <span class="priority-meter-fill" style="width:${d.skorPrioritas}%;background:${barColor};"></span>
+                    </span>
+                    <strong>${d.skorPrioritas}</strong>
+                </span>
+            </td>
+            <td><span class="status-pill status-${d.statusKey}">${escapeHtml(d.statusLabel)}</span></td>
+        `;
+
+        tr.addEventListener("click", () => {
+            focusDistrictOnMap(d.id);
+        });
+
+        tbody.appendChild(tr);
+    });
+}
+
+function focusDistrictOnMap(districtId) {
+    const entry = districtLayersById.get(districtId);
+    if (!entry) return;
+
+    if (toggleDistrictLayer && !toggleDistrictLayer.checked) {
+        toggleDistrictLayer.checked = true;
+        syncMapLayerVisibility();
+    }
+
+    const mapSection = document.getElementById("petaSection");
+    if (mapSection) {
+        mapSection.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+
+    map.setView([entry.district.lat, entry.district.lng], 13, { animate: true });
+
+    setTimeout(() => {
+        const popupHtml = buildDistrictPopupHtml(entry.district);
+        entry.circle.bindPopup(popupHtml).openPopup();
+    }, 300);
+}
+
+function refreshPopulationAnalysis() {
+    if (!PopAnalysis) return;
+
+    updateStandardControlLabels();
+    const options = getActiveStandardOptions();
+    currentAnalysis = PopAnalysis.analyzePopulationImpact(cachedStations, options);
+
+    renderKpiSummary(currentAnalysis);
+    renderRegionChart(currentAnalysis.regionSummary);
+    renderPriorityDistrictList(currentAnalysis.topPriorityDistricts);
+    renderDistrictTable();
+    renderPopulationMapLayers();
+
+    // Jika sudah ada hasil rekomendasi rute, perbarui skor populasi & tampilan kartunya
+    if (lastRecommendationPayload) {
+        renderRecommendationsFromPayload(lastRecommendationPayload);
+    }
+}
+
+function updateDataSourceBadge(mode, count) {
+    if (!dataSourceBadge) return;
+    dataSourceBadge.classList.remove("offline", "sample");
+
+    if (mode === "backend") {
+        dataSourceBadge.textContent = `Sumber SPKLU: API Backend (${count} titik)`;
+    } else if (mode === "sample") {
+        dataSourceBadge.classList.add("sample");
+        dataSourceBadge.textContent = `Sumber SPKLU: Sampel Pratinjau Offline (${count} titik)`;
+    } else {
+        dataSourceBadge.classList.add("offline");
+        dataSourceBadge.textContent = "Sumber SPKLU: Backend Belum Aktif (0 titik)";
+    }
+}
+
+
+// ==========================================
+// 7. MEMUAT SELURUH TITIK SPKLU PADA PETA AWAL
 // ==========================================
 
 async function loadInitialStations() {
@@ -112,35 +741,51 @@ async function loadInitialStations() {
         }
 
         const data = await response.json();
+        isUsingSampleStations = false;
         cachedStations = data.spklu || [];
         document.getElementById("totalSpklu").textContent = data.total_spklu;
 
-        allStationsLayer.clearLayers();
+        if (sampleModeButton) {
+            sampleModeButton.classList.add("hidden");
+        }
 
-        cachedStations.forEach(station => {
-            const marker = L.circleMarker(
-                [station.latitude, station.longitude],
-                {
-                    radius: 6,
-                    color: "#475569",
-                    fillColor: "#94a3b8",
-                    fillOpacity: 0.75,
-                    weight: 1.5
-                }
-            ).addTo(allStationsLayer);
-
-            marker.bindPopup(buildStationPopupHtml(station));
-        });
+        updateDataSourceBadge("backend", cachedStations.length);
+        refreshPopulationAnalysis();
     } catch (error) {
         console.warn("Belum dapat memuat daftar awal SPKLU:", error);
+        cachedStations = [];
+        document.getElementById("totalSpklu").textContent = "0";
+        updateDataSourceBadge("offline", 0);
+
+        if (sampleModeButton) {
+            sampleModeButton.classList.remove("hidden");
+        }
+
         statusMessage.textContent =
-            "Peringatan: Server backend (port 8000) belum aktif. Jalankan 'python3 backend/standalone_server.py' di terminal.";
+            "Peringatan: Server backend (port 8000) belum aktif. Jalankan 'python3 backend/standalone_server.py' atau klik 'Muat Data Sampel SPKLU' untuk pratinjau analisis populasi.";
+
+        // Tetap tampilkan peta populasi & analisis 31 kecamatan meski backend belum aktif
+        refreshPopulationAnalysis();
     }
+}
+
+if (sampleModeButton) {
+    sampleModeButton.addEventListener("click", () => {
+        if (!PopAnalysis) return;
+        isUsingSampleStations = true;
+        cachedStations = PopAnalysis.SAMPLE_FALLBACK_STATIONS.slice();
+        document.getElementById("totalSpklu").textContent = cachedStations.length;
+        updateDataSourceBadge("sample", cachedStations.length);
+        refreshPopulationAnalysis();
+
+        statusMessage.textContent =
+            `Mode pratinjau aktif dengan ${cachedStations.length} sampel titik SPKLU Surabaya untuk analisis populasi. Jalankan backend port 8000 untuk perhitungan rute jalan.`;
+    });
 }
 
 
 // ==========================================
-// 5. MENETAPKAN LOKASI ASAL (SEARCH / KLIK PETA / GPS)
+// 8. MENETAPKAN LOKASI ASAL (SEARCH / KLIK PETA / GPS)
 // ==========================================
 
 function setOriginLocation(latitude, longitude, label, panMap = true) {
@@ -169,7 +814,7 @@ function setOriginLocation(latitude, longitude, label, panMap = true) {
     previewOriginMarker.openPopup();
 
     if (panMap) {
-        map.setView([selectedLocation.latitude, selectedLocation.longitude], 15);
+        map.setView([selectedLocation.latitude, selectedLocation.longitude], 14);
     }
 }
 
@@ -185,39 +830,21 @@ map.on("click", event => {
     );
 });
 
-// Gunakan lokasi GPS pengguna
+// Gunakan lokasi saat ini (UPN Veteran Jawa Timur)
 if (gpsButton) {
     gpsButton.addEventListener("click", () => {
-        if (!navigator.geolocation) {
-            statusMessage.textContent =
-                "Browser Anda tidak mendukung fitur Geolocation.";
-            return;
-        }
-
-        statusMessage.textContent = "Mengambil lokasi GPS Anda...";
-
-        navigator.geolocation.getCurrentPosition(
-            position => {
-                const lat = position.coords.latitude.toFixed(6);
-                const lng = position.coords.longitude.toFixed(6);
-                setOriginLocation(
-                    Number(lat),
-                    Number(lng),
-                    `Lokasi Saya (${lat}, ${lng})`,
-                    true
-                );
-            },
-            () => {
-                statusMessage.textContent =
-                    "Gagal mendapatkan lokasi GPS. Pastikan izin lokasi diaktifkan atau pilih titik di peta.";
-            }
+        setOriginLocation(
+            DEFAULT_USER_LOCATION.latitude,
+            DEFAULT_USER_LOCATION.longitude,
+            DEFAULT_USER_LOCATION.label,
+            true
         );
     });
 }
 
 
 // ==========================================
-// 6. AUTOCOMPLETE PENCARIAN ALAMAT (PHOTON API)
+// 9. AUTOCOMPLETE PENCARIAN ALAMAT (PHOTON API + LOKAL)
 // ==========================================
 
 async function searchLocations(query) {
@@ -235,8 +862,22 @@ async function searchLocations(query) {
 
         suggestions.style.display = "block";
 
-        // Pencarian lokal pada daftar SPKLU & tempat di Surabaya sebagai pelengkap
         const qLower = query.toLowerCase();
+
+        // Pencarian lokal pada daftar 31 Kecamatan Surabaya
+        const districtMatches = (PopAnalysis ? PopAnalysis.SURABAYA_DISTRICTS : [])
+            .filter(d => d.nama.toLowerCase().includes(qLower) || d.wilayah.toLowerCase().includes(qLower))
+            .slice(0, 3)
+            .map(d => ({
+                geometry: { coordinates: [d.lng, d.lat] },
+                properties: {
+                    name: `Kecamatan ${d.nama}`,
+                    street: `${d.wilayah} (${formatNumberId(d.penduduk)} jiwa)`,
+                    city: "Surabaya"
+                }
+            }));
+
+        // Pencarian lokal pada daftar SPKLU di Surabaya sebagai pelengkap
         const localMatches = cachedStations
             .filter(st =>
                 (st.nama && st.nama.toLowerCase().includes(qLower)) ||
@@ -263,7 +904,7 @@ async function searchLocations(query) {
             console.warn("Photon API tidak terjangkau, menggunakan pencarian lokal:", netErr);
         }
 
-        const combined = [...apiFeatures, ...localMatches];
+        const combined = [...apiFeatures, ...districtMatches, ...localMatches];
         lastSuggestionFeatures = combined;
         displayLocationSuggestions(combined);
 
@@ -279,7 +920,7 @@ async function searchLocations(query) {
 
 
 // ==========================================
-// 7. MENAMPILKAN SARAN LOKASI
+// 10. MENAMPILKAN SARAN LOKASI
 // ==========================================
 
 function displayLocationSuggestions(features) {
@@ -337,7 +978,7 @@ function displayLocationSuggestions(features) {
 
 
 // ==========================================
-// 8. EVENT INPUT AUTOCOMPLETE
+// 11. EVENT INPUT AUTOCOMPLETE
 // ==========================================
 
 locationInput.addEventListener("input", () => {
@@ -377,7 +1018,7 @@ document.addEventListener("click", event => {
 
 
 // ==========================================
-// 9. MENAMPILKAN RINGKASAN
+// 12. MENAMPILKAN RINGKASAN & SOROT REKOMENDASI
 // ==========================================
 
 function displaySummary(summary) {
@@ -390,11 +1031,6 @@ function displaySummary(summary) {
     document.getElementById("unreachableSpklu").textContent =
         summary.tidak_dapat_dijangkau;
 }
-
-
-// ==========================================
-// 10. SOROT REKOMENDASI PADA PETA & KARTU
-// ==========================================
 
 function focusRecommendation(rank) {
     document.querySelectorAll(".recommendation-card").forEach(card => {
@@ -423,11 +1059,27 @@ function focusRecommendation(rank) {
 
 
 // ==========================================
-// 11. MENAMPILKAN DAFTAR REKOMENDASI LENGKAP
+// 13. MENAMPILKAN DAFTAR REKOMENDASI (TERINTEGRASI FAKTOR POPULASI)
 // ==========================================
+
+function updateRankingModeUI() {
+    const mode = rankingModeInput.value;
+    const popWeightPct = Number(populationWeightRange.value) || 35;
+    populationWeightLabel.textContent = `${popWeightPct}%`;
+    distanceWeightLabel.textContent = `${100 - popWeightPct}%`;
+
+    if (mode === "population_weighted") {
+        populationWeightControl.classList.remove("hidden");
+        rankingModeBadge.textContent = `Mode: Terpadu (Jarak ${100 - popWeightPct}% + Populasi ${popWeightPct}%)`;
+    } else {
+        populationWeightControl.classList.add("hidden");
+        rankingModeBadge.textContent = "Mode: Jarak Rute Terdekat";
+    }
+}
 
 function displayRecommendations(recommendations) {
     const container = document.getElementById("recommendationList");
+    const mode = rankingModeInput.value;
 
     container.innerHTML = "";
 
@@ -438,11 +1090,12 @@ function displayRecommendations(recommendations) {
     }
 
     recommendations.forEach(item => {
+        const displayRank = item.peringkat_tampil || item.peringkat;
         const card = document.createElement("div");
         card.className = "recommendation-card";
-        card.dataset.rank = item.peringkat;
+        card.dataset.rank = displayRank;
 
-        const color = ROUTE_COLORS[(item.peringkat - 1) % ROUTE_COLORS.length];
+        const color = ROUTE_COLORS[(displayRank - 1) % ROUTE_COLORS.length];
 
         const info = document.createElement("div");
         info.className = "recommendation-info";
@@ -455,7 +1108,7 @@ function displayRecommendations(recommendations) {
         rankBadge.className = "rank";
         rankBadge.style.backgroundColor = `${color}20`;
         rankBadge.style.color = color;
-        rankBadge.textContent = item.peringkat;
+        rankBadge.textContent = displayRank;
 
         const title = document.createElement("h3");
         title.textContent = item.nama;
@@ -468,46 +1121,59 @@ function displayRecommendations(recommendations) {
         address.className = "recommendation-address";
         address.textContent = item.alamat || "Surabaya";
 
-        // Badge atribut SPKLU (Operator, Daya, Konektor, Akses, OCM ID)
+        // Badge atribut SPKLU + Atribut Pengaruh Populasi
         const badges = document.createElement("div");
         badges.className = "recommendation-badges";
 
-        const operatorBadge = document.createElement("span");
-        operatorBadge.className = "badge badge-operator";
-        operatorBadge.textContent = `Operator: ${item.operator || "-"}`;
+        const addBadge = (className, text) => {
+            const el = document.createElement("span");
+            el.className = `badge ${className}`;
+            el.textContent = text;
+            badges.appendChild(el);
+        };
 
-        const powerBadge = document.createElement("span");
-        powerBadge.className = "badge badge-power";
-        powerBadge.textContent = `Daya: ${formatPower(item.daya_kw)}`;
+        addBadge("badge-operator", `Operator: ${item.operator || "-"}`);
+        addBadge("badge-power", `Daya: ${formatPower(item.daya_kw)}`);
+        addBadge("badge-connector", `Konektor: ${item.konektor || "-"}`);
+        addBadge("badge-access", `Akses: ${item.akses || "Publik"}`);
 
-        const connectorBadge = document.createElement("span");
-        connectorBadge.className = "badge badge-connector";
-        connectorBadge.textContent = `Konektor: ${item.konektor || "-"}`;
+        if (item.populasi_info) {
+            const p = item.populasi_info;
+            addBadge(
+                "badge-district",
+                `Kec. ${p.kecamatan} (${formatNumberId(p.kepadatan)} jiwa/km²)`
+            );
+            addBadge(
+                `badge-${p.beban_class}`,
+                `Beban 1:${formatNumberId(p.beban_penduduk)} • ${p.kategori_beban}`
+            );
+        }
 
-        const accessBadge = document.createElement("span");
-        accessBadge.className = "badge badge-access";
-        accessBadge.textContent = `Akses: ${item.akses || "Publik"}`;
-
-        const ocmBadge = document.createElement("span");
-        ocmBadge.className = "badge";
-        ocmBadge.textContent = `OCM ID: ${item.ocm_id}`;
-
-        badges.appendChild(operatorBadge);
-        badges.appendChild(powerBadge);
-        badges.appendChild(connectorBadge);
-        badges.appendChild(accessBadge);
-        badges.appendChild(ocmBadge);
+        addBadge("", `OCM ID: ${item.ocm_id}`);
 
         info.appendChild(header);
         info.appendChild(address);
         info.appendChild(badges);
 
-        // Kolom jarak rute
+        // Kolom jarak rute & skor terpadu
         const distance = document.createElement("div");
         distance.className = "recommendation-distance";
         distance.style.color = color;
+
+        const scoreHtml =
+            mode === "population_weighted" && item.skor_terpadu !== undefined
+                ? `<span class="recommendation-score-pill">Skor Terpadu: ${item.skor_terpadu}/100</span>`
+                : "";
+
+        const origRankHint =
+            mode === "population_weighted" && item.peringkat_jarak !== displayRank
+                ? `<small>Peringkat jarak murni: #${item.peringkat_jarak}</small>`
+                : "";
+
         distance.innerHTML = `
             ${escapeHtml(formatDistance(item.jarak_rute_meter))}
+            ${scoreHtml}
+            ${origRankHint}
             <small>Klik untuk lihat rute</small>
         `;
 
@@ -515,7 +1181,7 @@ function displayRecommendations(recommendations) {
         card.appendChild(distance);
 
         card.addEventListener("click", () => {
-            focusRecommendation(item.peringkat);
+            focusRecommendation(displayRank);
         });
 
         container.appendChild(card);
@@ -524,10 +1190,10 @@ function displayRecommendations(recommendations) {
 
 
 // ==========================================
-// 12. MENAMPILKAN RUTE DAN MARKER AKURAT
+// 14. MENAMPILKAN RUTE DAN MARKER AKURAT
 // ==========================================
 
-function displayRoutes(featureCollection, recommendations, latitude, longitude) {
+function displayRoutes(featureCollection, rankedRecommendations, latitude, longitude) {
     if (previewOriginMarker) {
         map.removeLayer(previewOriginMarker);
         previewOriginMarker = null;
@@ -550,13 +1216,16 @@ function displayRoutes(featureCollection, recommendations, latitude, longitude) 
         [latitude, longitude]
     ]);
 
-    const recByRank = new Map(
-        (recommendations || []).map(item => [item.peringkat, item])
+    // Peta berdasarkan peringkat asli dari backend (feature.properties.Peringkat)
+    const recByOriginalRank = new Map(
+        (rankedRecommendations || []).map(item => [item.peringkat_jarak || item.peringkat, item])
     );
 
     featureCollection.features.forEach(feature => {
-        const rank = feature.properties.Peringkat;
-        const recItem = recByRank.get(rank) || {
+        const origRank = feature.properties.Peringkat;
+        const recItem = recByOriginalRank.get(origRank) || {
+            peringkat: origRank,
+            peringkat_tampil: origRank,
             ocm_id: feature.properties.OCM_ID,
             nama: feature.properties.Nama_SPKLU,
             alamat: feature.properties.Alamat,
@@ -569,9 +1238,10 @@ function displayRoutes(featureCollection, recommendations, latitude, longitude) 
             jarak_rute_meter: feature.properties.Jarak_Rute_m
         };
 
-        const color = ROUTE_COLORS[(rank - 1) % ROUTE_COLORS.length];
+        const displayRank = recItem.peringkat_tampil || origRank;
+        const color = ROUTE_COLORS[(displayRank - 1) % ROUTE_COLORS.length];
 
-        const popupHtml = buildStationPopupHtml(recItem, rank);
+        const popupHtml = buildStationPopupHtml(recItem, displayRank);
 
         const route = L.geoJSON(feature, {
             style: {
@@ -583,7 +1253,6 @@ function displayRoutes(featureCollection, recommendations, latitude, longitude) 
 
         route.bindPopup(popupHtml);
 
-        // Gunakan koordinat asli SPKLU dari dataset (bukan sekadar titik akhir garis)
         const stationLat = Number(recItem.latitude);
         const stationLng = Number(recItem.longitude);
 
@@ -604,7 +1273,6 @@ function displayRoutes(featureCollection, recommendations, latitude, longitude) 
             stationMarker.bindPopup(popupHtml);
             bounds.extend([stationLat, stationLng]);
 
-            // Garis penghubung tipis dari node jalan terakhir menuju titik persis gedung SPKLU
             const coords = feature.geometry && feature.geometry.coordinates;
             if (Array.isArray(coords) && coords.length > 0) {
                 const lastCoord = coords[coords.length - 1];
@@ -626,7 +1294,7 @@ function displayRoutes(featureCollection, recommendations, latitude, longitude) 
         }
 
         if (stationMarker) {
-            interactiveLayersByRank.set(rank, {
+            interactiveLayersByRank.set(displayRank, {
                 routeLayer: route,
                 stationMarker: stationMarker
             });
@@ -642,19 +1310,95 @@ function displayRoutes(featureCollection, recommendations, latitude, longitude) 
     }
 }
 
+function renderRecommendationsFromPayload(payload) {
+    const { data, latitude, longitude } = payload;
+    const mode = rankingModeInput.value;
+    const popWeight = (Number(populationWeightRange.value) || 35) / 100;
+
+    const rankedRecommendations = PopAnalysis
+        ? PopAnalysis.enrichAndRankRecommendations(
+              data.rekomendasi || [],
+              currentAnalysis,
+              mode,
+              popWeight
+          )
+        : (data.rekomendasi || []);
+
+    displaySummary(data.ringkasan);
+    displayRecommendations(rankedRecommendations);
+    displayRoutes(data.rute, rankedRecommendations, latitude, longitude);
+}
+
 
 // ==========================================
-// 13. MENGAMBIL REKOMENDASI DARI FASTAPI
+// 15. MENGAMBIL REKOMENDASI DARI FASTAPI
 // ==========================================
+
+async function fetchRecommendations(latitude, longitude, limit) {
+    const url =
+        `${API_BASE_URL}/recommendations` +
+        `?latitude=${latitude}` +
+        `&longitude=${longitude}` +
+        `&limit=${limit}`;
+
+    const response = await fetch(url);
+
+    if (!response.ok) {
+        let errorMessage = "Gagal mengambil data API.";
+        try {
+            const errorData = await response.json();
+            if (errorData && errorData.detail) {
+                errorMessage = errorData.detail;
+            }
+        } catch (_) {
+            // Abaikan error parsing JSON saat response gagal
+        }
+        throw new Error(errorMessage);
+    }
+
+    return response.json();
+}
+
+async function fetchRecommendationsWithFallback(latitude, longitude, limit) {
+    const initialData = await fetchRecommendations(latitude, longitude, limit);
+
+    if (
+        (initialData.rekomendasi && initialData.rekomendasi.length > 0) ||
+        !initialData.ringkasan ||
+        initialData.ringkasan.total_spklu === 0
+    ) {
+        return { data: initialData, adjusted: false };
+    }
+
+    statusMessage.textContent =
+        "Titik asal berada di ruas jalan terputus/buntu, menyesuaikan ke ruas jalan utama terdekat...";
+
+    for (const [dLat, dLng] of ROAD_SNAP_OFFSETS) {
+        const candidateLat = Number((latitude + dLat).toFixed(6));
+        const candidateLng = Number((longitude + dLng).toFixed(6));
+
+        try {
+            const candidateData = await fetchRecommendations(
+                candidateLat,
+                candidateLng,
+                limit
+            );
+
+            if (candidateData.rekomendasi && candidateData.rekomendasi.length > 0) {
+                return { data: candidateData, adjusted: true };
+            }
+        } catch (_) {
+            // Lanjut ke kandidat titik berikutnya
+        }
+    }
+
+    return { data: initialData, adjusted: false };
+}
 
 async function searchRecommendations() {
-
-    // Jika pengguna mengetik alamat tetapi langsung menekan tombol Cari Rekomendasi
-    // tanpa mengklik item dropdown, otomatis gunakan hasil pencarian teratas
     if (!selectedLocation) {
         const query = locationInput.value.trim();
 
-        // Cek apakah pengguna mengetik koordinat "lat, lng" secara langsung
         const coordMatch = query.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
         if (coordMatch) {
             setOriginLocation(
@@ -693,46 +1437,37 @@ async function searchRecommendations() {
     searchButton.textContent = "Memproses...";
 
     statusMessage.textContent =
-        "Sedang menghitung rekomendasi SPKLU terdekat...";
+        "Sedang menghitung rekomendasi SPKLU & analisis beban populasi...";
 
     try {
-        const url =
-            `${API_BASE_URL}/recommendations` +
-            `?latitude=${latitude}` +
-            `&longitude=${longitude}` +
-            `&limit=${limit}`;
-
-        const response = await fetch(url);
-
-        if (!response.ok) {
-            const errorData = await response.json();
-
-            throw new Error(
-                errorData.detail || "Gagal mengambil data API."
-            );
-        }
-
-        const data = await response.json();
-
-        displaySummary(data.ringkasan);
-
-        displayRecommendations(data.rekomendasi);
-
-        displayRoutes(
-            data.rute,
-            data.rekomendasi,
+        const { data, adjusted } = await fetchRecommendationsWithFallback(
             latitude,
-            longitude
+            longitude,
+            limit
         );
 
-        statusMessage.textContent =
-            `Berhasil mendapatkan ${data.rekomendasi.length} rekomendasi SPKLU dari ${selectedLocation.label}.`;
+        lastRecommendationPayload = { data, latitude, longitude, adjusted };
+        renderRecommendationsFromPayload(lastRecommendationPayload);
+
+        if (data.rekomendasi.length > 0) {
+            const note = adjusted
+                ? " (disesuaikan ke ruas jalan utama terdekat)"
+                : "";
+            const modeNote = rankingModeInput.value === "population_weighted"
+                ? " dengan skor terpadu jarak & faktor populasi"
+                : "";
+            statusMessage.textContent =
+                `Berhasil mendapatkan ${data.rekomendasi.length} rekomendasi SPKLU${modeNote} dari ${selectedLocation.label}${note}.`;
+        } else {
+            statusMessage.textContent =
+                `Tidak ditemukan rute yang terhubung dari ${selectedLocation.label}. Coba klik titik jalan raya terdekat di peta atau periksa graf jalan pada backend.`;
+        }
 
     } catch (error) {
         console.error("Kesalahan:", error);
 
         statusMessage.textContent =
-            "Gagal mengambil rekomendasi: " + error.message;
+            "Gagal mengambil rekomendasi rute (pastikan server backend port 8000 aktif): " + error.message;
 
     } finally {
         searchButton.disabled = false;
@@ -742,22 +1477,101 @@ async function searchRecommendations() {
 
 
 // ==========================================
-// 14. EVENT TOMBOL PENCARIAN & INISIALISASI
+// 16. EVENT LISTENERS & INISIALISASI
 // ==========================================
 
 searchButton.disabled = true;
 
-searchButton.addEventListener(
-    "click",
-    searchRecommendations
-);
+searchButton.addEventListener("click", searchRecommendations);
 
-// Otomatis perbarui hasil jika pengguna mengganti jumlah limit setelah memilih lokasi
 limitInput.addEventListener("change", () => {
     if (selectedLocation) {
         searchRecommendations();
     }
 });
 
-// Muat seluruh titik SPKLU pada peta saat halaman dibuka
+// Metode pemeringkatan & slider bobot populasi
+rankingModeInput.addEventListener("change", () => {
+    updateRankingModeUI();
+    if (lastRecommendationPayload) {
+        renderRecommendationsFromPayload(lastRecommendationPayload);
+    }
+});
+
+populationWeightRange.addEventListener("input", () => {
+    updateRankingModeUI();
+    if (lastRecommendationPayload) {
+        renderRecommendationsFromPayload(lastRecommendationPayload);
+    }
+});
+
+// Kontrol Layer Peta GIS
+[toggleDistrictLayer, toggleBufferLayer, togglePriorityLayer, toggleStationsLayer].forEach(el => {
+    if (el) {
+        el.addEventListener("change", syncMapLayerVisibility);
+    }
+});
+
+if (mapVisualModeSelect) {
+    mapVisualModeSelect.addEventListener("change", () => {
+        renderPopulationMapLayers();
+    });
+}
+
+// Preset & Slider Standar Pemetaan
+function applyStandardPreset(presetKey) {
+    if (!PopAnalysis || !PopAnalysis.STANDARD_PRESETS[presetKey]) return;
+    const preset = PopAnalysis.STANDARD_PRESETS[presetKey];
+    stdPopRatioInput.value = preset.populationPerSpklu;
+    stdServiceRadiusInput.value = preset.serviceRadiusKm;
+    stdHighDensityInput.value = preset.highDensityThreshold;
+    standardPresetDesc.textContent = preset.description;
+    refreshPopulationAnalysis();
+}
+
+standardPresetSelect.addEventListener("change", () => {
+    const key = standardPresetSelect.value;
+    if (key === "custom") {
+        standardPresetDesc.textContent =
+            "Mode kustom: Sesuaikan rasio penduduk, radius layanan, dan ambang kepadatan sesuai kebutuhan simulasi standar pemetaan.";
+        return;
+    }
+    applyStandardPreset(key);
+});
+
+[stdPopRatioInput, stdServiceRadiusInput, stdHighDensityInput].forEach(slider => {
+    slider.addEventListener("input", () => {
+        standardPresetSelect.value = "custom";
+        standardPresetDesc.textContent =
+            "Mode kustom: Parameter standar pemetaan diubah secara manual secara real-time.";
+        refreshPopulationAnalysis();
+    });
+});
+
+// Filter & Sorting Tabel 31 Kecamatan
+[districtSearchInput, regionFilterSelect, statusFilterSelect, districtSortSelect].forEach(ctrl => {
+    const evt = ctrl.tagName === "INPUT" ? "input" : "change";
+    ctrl.addEventListener(evt, renderDistrictTable);
+});
+
+// Ekspor CSV Analisis 31 Kecamatan
+if (exportCsvButton) {
+    exportCsvButton.addEventListener("click", () => {
+        if (!currentAnalysis || !PopAnalysis) return;
+        const csvContent = PopAnalysis.buildAnalysisCsv(currentAnalysis.districts);
+        const blob = new Blob(["\uFEFF" + csvContent], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "analisis_populasi_standar_spklu_surabaya.csv";
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+    });
+}
+
+// Inisialisasi Awal
+updateRankingModeUI();
+applyStandardPreset("urban_optimal");
 loadInitialStations();

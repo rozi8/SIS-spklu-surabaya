@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SPKLU Surabaya - Sistem Rekomendasi</title>
+    <title>SPKLU Surabaya - Rekomendasi & Analisis Populasi Pemetaan</title>
 
     <!-- Leaflet CSS -->
     <link
@@ -12,24 +12,35 @@
     >
 
     <!-- Custom CSS -->
-    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/style.css?v=4">
 </head>
 <body>
 
     <header class="header">
         <div class="header-content">
-            <h1>SPKLU Surabaya</h1>
-            <p>Sistem Rekomendasi Stasiun Pengisian Kendaraan Listrik Berbasis GIS</p>
+            <div class="header-top">
+                <div>
+                    <h1>SPKLU Surabaya</h1>
+                    <p>Sistem Rekomendasi & Analisis Pengaruh Populasi Terhadap Standar Pemetaan SPKLU Berbasis GIS</p>
+                </div>
+                <nav class="header-nav" aria-label="Navigasi Cepat">
+                    <a href="#pencarianSection">Pencarian Rute</a>
+                    <a href="#petaSection">Peta GIS</a>
+                    <a href="#rekomendasiSection">Rekomendasi</a>
+                    <a href="#analisisPopulasiSection">Analisis Populasi & Standar</a>
+                </nav>
+            </div>
         </div>
     </header>
 
     <main class="container">
 
-        <section class="search-section">
-            <h2>Cari SPKLU Terdekat</h2>
+        <!-- BAGIAN 1: PENCARIAN & METODE REKOMENDASI -->
+        <section class="search-section" id="pencarianSection">
+            <h2>Cari SPKLU Terdekat & Berbasis Beban Populasi</h2>
             <p>
-                Masukkan nama jalan/alamat di Surabaya atau klik langsung pada peta
-                untuk menentukan lokasi asal dan mendapatkan rekomendasi SPKLU berdasarkan jarak rute jalan.
+                Masukkan nama jalan/alamat di Surabaya atau klik langsung pada peta untuk menentukan lokasi asal.
+                Anda dapat mengurutkan rekomendasi berdasarkan jarak rute terpendek atau skor terpadu yang mempertimbangkan faktor beban populasi wilayah SPKLU.
             </p>
 
             <div class="input-group location-input-group">
@@ -55,6 +66,35 @@
                         <option value="20">20 SPKLU</option>
                     </select>
                 </div>
+
+                <div>
+                    <label for="rankingMode">Metode Pemeringkatan</label>
+                    <select id="rankingMode">
+                        <option value="distance">Jarak Rute Terdekat (Standar)</option>
+                        <option value="population_weighted">Terpadu: Jarak + Faktor Populasi</option>
+                    </select>
+                </div>
+            </div>
+
+            <div id="populationWeightControl" class="weight-control hidden">
+                <div class="weight-control-header">
+                    <label for="populationWeightRange">
+                        Bobot Faktor Beban Populasi dalam Skor Rekomendasi:
+                        <strong id="populationWeightLabel">35%</strong>
+                        <span class="muted-note">(Bobot Jarak Rute: <span id="distanceWeightLabel">65%</span>)</span>
+                    </label>
+                </div>
+                <input
+                    type="range"
+                    id="populationWeightRange"
+                    min="10"
+                    max="60"
+                    step="5"
+                    value="35"
+                >
+                <small class="control-help">
+                    Skor terpadu memprioritaskan SPKLU yang dekat sekaligus memiliki rasio beban penduduk/SPKLU lebih rendah untuk mengurangi potensi kepadatan antrean.
+                </small>
             </div>
 
             <div class="action-buttons">
@@ -64,20 +104,24 @@
                 <button id="gpsButton" type="button" class="secondary-button">
                     Gunakan Lokasi Saat Ini
                 </button>
+                <button id="sampleModeButton" type="button" class="secondary-button hidden">
+                    Muat Data Sampel SPKLU (Mode Pratinjau Offline)
+                </button>
             </div>
 
             <p id="statusMessage"></p>
         </section>
 
+        <!-- BAGIAN 2: RINGKASAN KETERJANGKAUAN RUTE -->
         <section class="result-section">
             <div class="summary" id="summary">
                 <div class="summary-card">
-                    <h3>Total SPKLU</h3>
+                    <h3>Total SPKLU Terpetakan</h3>
                     <p id="totalSpklu">-</p>
                 </div>
 
                 <div class="summary-card">
-                    <h3>Dapat Dijangkau</h3>
+                    <h3>Dapat Dijangkau (Rute)</h3>
                     <p id="reachableSpklu">-</p>
                 </div>
 
@@ -88,32 +132,269 @@
             </div>
         </section>
 
-        <section class="map-section">
+        <!-- BAGIAN 3: PETA GIS INTERAKTIF (RUTE + LAYER POPULASI & BUFFER STANDAR) -->
+        <section class="map-section" id="petaSection">
             <div class="section-header">
-                <h2>Peta Rekomendasi SPKLU</h2>
-                <span class="map-hint">Tips: Klik di mana saja pada peta untuk memilih titik lokasi asal</span>
+                <div>
+                    <h2>Peta GIS SPKLU & Pengaruh Populasi (31 Kecamatan)</h2>
+                    <span class="map-subtitle">Visualisasi sebaran SPKLU, zona kepadatan penduduk, radius layanan standar, dan titik prioritas pengembangan.</span>
+                </div>
+                <span class="map-hint">Tips: Klik titik di peta untuk lokasi asal, atau klik zona kecamatan untuk detail populasi</span>
             </div>
+
+            <div class="map-controls-bar" aria-label="Kontrol Layer Peta GIS">
+                <div class="layer-toggles">
+                    <label class="toggle-chip">
+                        <input type="checkbox" id="toggleDistrictLayer" checked>
+                        <span>Zona Populasi Kecamatan</span>
+                    </label>
+                    <label class="toggle-chip">
+                        <input type="checkbox" id="toggleBufferLayer" checked>
+                        <span>Buffer Radius Layanan (<span id="bufferRadiusChipLabel">3,0</span> km)</span>
+                    </label>
+                    <label class="toggle-chip">
+                        <input type="checkbox" id="togglePriorityLayer" checked>
+                        <span>Prioritas SPKLU Baru (Top 5)</span>
+                    </label>
+                    <label class="toggle-chip">
+                        <input type="checkbox" id="toggleStationsLayer" checked>
+                        <span>Titik SPKLU Eksisting</span>
+                    </label>
+                </div>
+
+                <div class="choropleth-mode-group">
+                    <label for="mapVisualMode">Pewarnaan Zona:</label>
+                    <select id="mapVisualMode">
+                        <option value="status">Status Kecukupan & Prioritas SPKLU</option>
+                        <option value="density">Kepadatan Penduduk (jiwa/km²)</option>
+                        <option value="population">Jumlah Populasi (jiwa)</option>
+                    </select>
+                </div>
+            </div>
+
             <div id="map"></div>
         </section>
 
-        <section class="recommendation-section">
-            <h2>Daftar Rekomendasi</h2>
+        <!-- BAGIAN 4: DAFTAR REKOMENDASI SPKLU -->
+        <section class="recommendation-section" id="rekomendasiSection">
+            <div class="section-header">
+                <h2>Daftar Rekomendasi SPKLU</h2>
+                <span id="rankingModeBadge" class="mode-badge">Mode: Jarak Rute Terdekat</span>
+            </div>
             <div id="recommendationList">
-                <p>Belum ada hasil rekomendasi.</p>
+                <p>Belum ada hasil rekomendasi. Pilih alamat atau klik peta lalu tekan "Cari Rekomendasi".</p>
+            </div>
+        </section>
+
+        <!-- BAGIAN 5: ANALISIS FAKTOR PENGARUH POPULASI & STANDAR PEMETAAN -->
+        <section class="population-section" id="analisisPopulasiSection">
+            <div class="section-header">
+                <div>
+                    <h2>Analisis Pengaruh Populasi & Standar Pemetaan SPKLU Surabaya</h2>
+                    <p class="section-desc">
+                        Evaluasi kesesuaian pemetaan SPKLU terhadap distribusi penduduk di 31 kecamatan Kota Surabaya (Data BPS Kota Surabaya) berdasarkan standar rasio populasi dan radius jangkauan layanan.
+                    </p>
+                </div>
+                <span id="dataSourceBadge" class="source-badge">Sumber SPKLU: Menunggu Data</span>
+            </div>
+
+            <!-- Panel Pengaturan Standar Pemetaan -->
+            <div class="standards-panel">
+                <div class="standards-header">
+                    <h3>Simulasi Parameter Standar Pemetaan SPKLU</h3>
+                    <div class="preset-selector">
+                        <label for="standardPreset">Preset Acuan Standar:</label>
+                        <select id="standardPreset">
+                            <option value="urban_optimal">Standar Perkotaan Optimal (1 : 50.000 | 3,0 km)</option>
+                            <option value="transition_initial">Standar Transisi Awal (1 : 100.000 | 5,0 km)</option>
+                            <option value="roadmap_2030">Standar Roadmap EV 2030 (1 : 25.000 | 2,5 km)</option>
+                            <option value="custom">Kustom (Atur Manual)</option>
+                        </select>
+                    </div>
+                </div>
+                <p id="standardPresetDesc" class="preset-description"></p>
+
+                <div class="standards-controls-grid">
+                    <div class="standard-control-card">
+                        <div class="control-label-row">
+                            <label for="stdPopRatio">Standar Rasio Ideal Populasi</label>
+                            <strong id="stdPopRatioValue">1 : 50.000 jiwa</strong>
+                        </div>
+                        <input type="range" id="stdPopRatio" min="20000" max="150000" step="5000" value="50000">
+                        <small>Menentukan kebutuhan minimal SPKLU tiap kecamatan (Kebutuhan = ⌈Penduduk / Rasio⌉).</small>
+                    </div>
+
+                    <div class="standard-control-card">
+                        <div class="control-label-row">
+                            <label for="stdServiceRadius">Standar Radius Layanan (Buffer)</label>
+                            <strong id="stdServiceRadiusValue">3,0 km</strong>
+                        </div>
+                        <input type="range" id="stdServiceRadius" min="1.5" max="7.0" step="0.5" value="3.0">
+                        <small>Jarak jangkauan optimal SPKLU di area perkotaan (acuan GIS perkotaan: 2,5–3,0 km).</small>
+                    </div>
+
+                    <div class="standard-control-card">
+                        <div class="control-label-row">
+                            <label for="stdHighDensity">Ambang Kepadatan Padat</label>
+                            <strong id="stdHighDensityValue">12.000 jiwa/km²</strong>
+                        </div>
+                        <input type="range" id="stdHighDensity" min="6000" max="25000" step="1000" value="12000">
+                        <small>Batas klasifikasi kecamatan padat penduduk yang wajib diprioritaskan pemetaannya.</small>
+                    </div>
+                </div>
+
+                <!-- Dasar Regulasi & Metodologi -->
+                <details class="standards-reference-box" open>
+                    <summary>Dasar Standar Pemetaan & Formula Pengaruh Populasi</summary>
+                    <div class="reference-grid">
+                        <div class="reference-item">
+                            <h4>1. Regulasi Nasional SPKLU</h4>
+                            <p>
+                                Mengacu pada <strong>Perpres No. 55/2019</strong>, <strong>Permen ESDM No. 1/2023</strong> (penempatan pada titik akses publik strategis, SPBU, pusat perbelanjaan, dan perkantoran), serta <strong>Kepmen ESDM No. 24.K/TL.01/MEM.L/2025</strong> tentang pemerataan sebaran SPKLU (rasio pemerataan wilayah padat:non-padat 12:1 di luar Jabodetabek & target rasio EV 1:17).
+                            </p>
+                        </div>
+                        <div class="reference-item">
+                            <h4>2. Standar Radius & Rasio Populasi</h4>
+                            <p>
+                                Cakupan spasial menggunakan <em>Service Area Buffer</em> perkotaan (default <strong>3,0 km</strong>) untuk menjamin aksesibilitas harian, dikombinasikan dengan rasio kebutuhan berbasis jumlah penduduk kecamatan (<strong>1 SPKLU / 50.000 jiwa</strong> pada skenario optimal).
+                            </p>
+                        </div>
+                        <div class="reference-item">
+                            <h4>3. Skor Prioritas Multi-Kriteria (GIS)</h4>
+                            <p>
+                                Skor Prioritas (0–100) dihitung dari bobot: <strong>35% Jumlah Populasi</strong> + <strong>25% Kepadatan Penduduk</strong> + <strong>25% Defisit Rasio SPKLU</strong> + <strong>15% Kesenjangan Radius Layanan</strong>. Evaluasi pemerataan diukur dengan koefisien korelasi Pearson (<em>r</em>).
+                            </p>
+                        </div>
+                    </div>
+                </details>
+            </div>
+
+            <!-- KPI Ringkasan Analisis Populasi -->
+            <div class="kpi-grid">
+                <div class="kpi-card">
+                    <span class="kpi-label">Total Populasi Surabaya (31 Kec.)</span>
+                    <strong class="kpi-value" id="kpiTotalPopulation">-</strong>
+                    <small class="kpi-sub" id="kpiCityDensity">Rata-rata kepadatan: -</small>
+                </div>
+
+                <div class="kpi-card kpi-blue">
+                    <span class="kpi-label">Kebutuhan Standar vs Eksisting</span>
+                    <strong class="kpi-value" id="kpiIdealVsExisting">-</strong>
+                    <small class="kpi-sub" id="kpiCityRatio">Rasio aktual kota: -</small>
+                </div>
+
+                <div class="kpi-card kpi-amber">
+                    <span class="kpi-label">Cakupan Populasi (Radius Standar)</span>
+                    <strong class="kpi-value" id="kpiPopulationCoverage">-</strong>
+                    <small class="kpi-sub" id="kpiStatusBreakdown">Defisit: - | Penguatan: - | Terpenuhi: -</small>
+                </div>
+
+                <div class="kpi-card kpi-purple">
+                    <span class="kpi-label">Korelasi Populasi vs SPKLU (Pearson r)</span>
+                    <strong class="kpi-value" id="kpiCorrelation">-</strong>
+                    <small class="kpi-sub" id="kpiCorrelationNote">Menghitung keselarasan sebaran...</small>
+                </div>
+            </div>
+
+            <!-- Visualisasi 2 Kolom: Wilayah & Top 5 Prioritas -->
+            <div class="analysis-two-col">
+                <div class="analysis-card">
+                    <h3>Perbandingan 5 Wilayah Surabaya: Populasi vs SPKLU</h3>
+                    <p class="card-subtitle">Membandingkan jumlah SPKLU eksisting terhadap kebutuhan standar berdasarkan total populasi tiap wilayah.</p>
+                    <div id="regionChartContainer" class="region-chart"></div>
+                </div>
+
+                <div class="analysis-card">
+                    <h3>Top 5 Kecamatan Prioritas Penambahan SPKLU</h3>
+                    <p class="card-subtitle">Zona dengan kombinasi populasi tinggi, kepadatan tinggi, dan defisit SPKLU terbesar. Klik untuk sorot di peta.</p>
+                    <div id="priorityDistrictList" class="priority-list"></div>
+                </div>
+            </div>
+
+            <!-- Tabel Lengkap 31 Kecamatan -->
+            <div class="analysis-card table-card">
+                <div class="table-header-bar">
+                    <div>
+                        <h3>Matriks Analisis Pengaruh Populasi — 31 Kecamatan Kota Surabaya</h3>
+                        <p class="card-subtitle">Klik baris kecamatan untuk melihat lokasi zona dan status cakupan pada peta GIS.</p>
+                    </div>
+                    <button id="exportCsvButton" type="button" class="secondary-button small-button">
+                        Unduh CSV Analisis
+                    </button>
+                </div>
+
+                <div class="table-filters">
+                    <input
+                        type="text"
+                        id="districtSearchInput"
+                        placeholder="Cari nama kecamatan..."
+                        aria-label="Cari nama kecamatan"
+                    >
+                    <select id="regionFilter" aria-label="Filter wilayah">
+                        <option value="all">Semua Wilayah</option>
+                        <option value="Surabaya Pusat">Surabaya Pusat</option>
+                        <option value="Surabaya Timur">Surabaya Timur</option>
+                        <option value="Surabaya Selatan">Surabaya Selatan</option>
+                        <option value="Surabaya Utara">Surabaya Utara</option>
+                        <option value="Surabaya Barat">Surabaya Barat</option>
+                    </select>
+                    <select id="statusFilter" aria-label="Filter status standar">
+                        <option value="all">Semua Status Standar</option>
+                        <option value="defisit">Defisit / Prioritas Tinggi</option>
+                        <option value="cukup">Perlu Penguatan</option>
+                        <option value="terpenuhi">Terpenuhi</option>
+                    </select>
+                    <select id="districtSort" aria-label="Urutkan tabel">
+                        <option value="priority_desc">Urutkan: Skor Prioritas Tertinggi</option>
+                        <option value="pop_desc">Urutkan: Populasi Terbanyak</option>
+                        <option value="density_desc">Urutkan: Kepadatan Tertinggi</option>
+                        <option value="deficit_desc">Urutkan: Defisit SPKLU Terbesar</option>
+                        <option value="name_asc">Urutkan: Nama Kecamatan (A-Z)</option>
+                    </select>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="district-table">
+                        <thead>
+                            <tr>
+                                <th>Kecamatan</th>
+                                <th>Wilayah</th>
+                                <th class="num">Penduduk</th>
+                                <th class="num">Luas (km²)</th>
+                                <th class="num">Kepadatan (/km²)</th>
+                                <th class="num">SPKLU</th>
+                                <th class="num">Standar Ideal</th>
+                                <th class="num">Selisih</th>
+                                <th class="num">Beban / SPKLU</th>
+                                <th class="num">Jarak Terdekat</th>
+                                <th class="num">Skor Prioritas</th>
+                                <th>Status Pemetaan</th>
+                            </tr>
+                        </thead>
+                        <tbody id="districtTableBody">
+                            <tr>
+                                <td colspan="12" class="table-empty">Memuat analisis 31 kecamatan...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </section>
 
     </main>
 
     <footer class="footer">
-        <p>Sistem Rekomendasi SPKLU Surabaya</p>
+        <p>Sistem Rekomendasi & Analisis Pemetaan SPKLU Berbasis Populasi — Kota Surabaya (Data Penduduk: BPS Kota Surabaya)</p>
     </footer>
 
     <!-- Leaflet JavaScript -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
+    <!-- Modul Analisis Populasi & Standar Pemetaan -->
+    <script src="js/population-analysis.js?v=1"></script>
+
     <!-- Custom JavaScript -->
-    <script src="js/app.js"></script>
+    <script src="js/app.js?v=4"></script>
 
 </body>
 </html>
