@@ -27,15 +27,20 @@ const ROUTE_COLORS = [
     "#9333ea",
     "#dc2626"
 ];
+const REGION_FILL_COLOR = "#123c69";
+const REGION_MIN_OPACITY = 0.14;
+const REGION_MAX_OPACITY = 0.72;
 
 const map = L.map("map").setView([-7.265, 112.742], 12);
 
 L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    attribution: '&copy; OpenStreetMap contributors'
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
 }).addTo(map);
 
-// Urutan layer dari bawah ke atas
-const districtPopulationLayer = L.layerGroup().addTo(map);
+// Tempatkan arsiran dan buffer di bawah penanda SPKLU dan rute.
+map.createPane("districtZones").style.zIndex = 350;
+map.createPane("serviceBuffers").style.zIndex = 360;
+const districtPopulationLayer = L.featureGroup().addTo(map);
 const serviceBufferLayer = L.layerGroup().addTo(map);
 const allStationsLayer = L.layerGroup().addTo(map);
 const priorityZoneLayer = L.layerGroup().addTo(map);
@@ -69,6 +74,8 @@ const togglePriorityLayer = document.getElementById("togglePriorityLayer");
 const toggleStationsLayer = document.getElementById("toggleStationsLayer");
 const bufferRadiusChipLabel = document.getElementById("bufferRadiusChipLabel");
 const mapVisualModeSelect = document.getElementById("mapVisualMode");
+const mapRegionSelect = document.getElementById("mapRegionFilter");
+const mapRegionSummary = document.getElementById("mapRegionSummary");
 
 // Kontrol Standar Pemetaan & Analisis Populasi
 const dataSourceBadge = document.getElementById("dataSourceBadge");
@@ -96,10 +103,13 @@ let lastSuggestionFeatures = [];
 let currentAnalysis = null;
 let lastRecommendationPayload = null;
 let isUsingSampleStations = false;
+let stationDataStatus = "loading";
+let districtBoundaries;
+let districtBoundaryLoadFailed = false;
 
 // Menyimpan referensi layer per peringkat agar kartu rekomendasi interaktif
 const interactiveLayersByRank = new Map();
-// Menyimpan referensi lingkaran kecamatan berdasarkan ID agar klik tabel bisa fokus peta
+// Menyimpan referensi zona kecamatan agar klik tabel bisa fokus peta.
 const districtLayersById = new Map();
 
 
@@ -159,7 +169,7 @@ function getDistrictInfoForStation(station) {
     if (districtId && currentAnalysis.districtById.has(districtId)) {
         return currentAnalysis.districtById.get(districtId);
     }
-    const matched = PopAnalysis.assignDistrictForStation(station);
+    const matched = PopAnalysis.assignDistrictForStation(station, districtBoundaries);
     return currentAnalysis.districtById.get(matched.id) || null;
 }
 
@@ -225,16 +235,52 @@ gisLegendControl.onAdd = function () {
 
 gisLegendControl.addTo(map);
 
+function getRegionOpacityScale() {
+    const counts = currentAnalysis.regionSummary.map(region => region.spklu);
+    const min = Math.min(...counts);
+    const max = Math.max(...counts);
+    const opacity = count => {
+        if (min === max) return max === 0 ? REGION_MIN_OPACITY : 0.43;
+        return REGION_MIN_OPACITY + (REGION_MAX_OPACITY - REGION_MIN_OPACITY) * (count - min) / (max - min);
+    };
+    return { min, max, opacity };
+}
+
+function buildRegionLegend() {
+    const heading = "<h4>Jumlah SPKLU per Wilayah</h4>";
+    if (stationDataStatus !== "ready" || !currentAnalysis) {
+        return `${heading}<div>${stationDataStatus === "loading" ? "Memuat data SPKLU…" : "Data SPKLU belum tersedia"}</div>`;
+    }
+
+    const { min, max, opacity } = getRegionOpacityScale();
+    if (min === max) {
+        return `${heading}<div class="legend-item"><span class="legend-swatch" style="background:${REGION_FILL_COLOR};opacity:${opacity(min)}"></span> ${formatNumberId(min)} SPKLU di tiap wilayah</div>`;
+    }
+
+    const stops = [min, max].map(count =>
+        `color-mix(in srgb, ${REGION_FILL_COLOR} ${opacity(count) * 100}%, transparent)`
+    );
+    return `
+        ${heading}
+        <div class="legend-scale" style="background:linear-gradient(to right, ${stops.join(", ")});"></div>
+        <div class="legend-scale-labels"><span>${formatNumberId(min)} SPKLU</span><span>${formatNumberId(max)} SPKLU</span></div>
+    `;
+}
+
 function updateMapLegend() {
     const container = document.getElementById("gisLegendContent");
     if (!container) return;
 
-    const mode = mapVisualModeSelect ? mapVisualModeSelect.value : "status";
+    const mode = mapVisualModeSelect.value;
     const radiusKm = currentAnalysis ? currentAnalysis.standards.serviceRadiusKm : 3.0;
     const highDensity = currentAnalysis ? currentAnalysis.standards.highDensityThreshold : 12000;
 
     let itemsHtml = "";
-    if (mode === "status") {
+    if (!toggleDistrictLayer.checked) {
+        itemsHtml = "";
+    } else if (mode === "stations") {
+        itemsHtml = buildRegionLegend();
+    } else if (mode === "status") {
         itemsHtml = `
             <h4>Legenda: Status Pemetaan</h4>
             <div class="legend-item"><span class="legend-swatch" style="background:#ef4444;"></span> Defisit / Prioritas Tinggi</div>
@@ -259,13 +305,16 @@ function updateMapLegend() {
         `;
     }
 
-    container.innerHTML = `
-        ${itemsHtml}
-        <hr style="border:none;border-top:1px solid #e2e8f0;margin:6px 0;">
-        <div class="legend-item"><span class="legend-swatch circle" style="background:#475569;"></span> Titik SPKLU Eksisting</div>
-        <div class="legend-item"><span class="legend-swatch dashed"></span> Buffer Layanan (${formatDecimalId(radiusKm, 1)} km)</div>
-        <div class="legend-item"><span class="legend-swatch circle" style="background:#dc2626;"></span> Top 5 Prioritas Baru</div>
-    `;
+    const layerItems = [
+        toggleStationsLayer.checked && '<div class="legend-item"><span class="legend-swatch circle" style="background:#475569;"></span> Titik SPKLU Eksisting</div>',
+        toggleBufferLayer.checked && `<div class="legend-item"><span class="legend-swatch dashed"></span> Buffer Layanan (${formatDecimalId(radiusKm, 1)} km)</div>`,
+        togglePriorityLayer.checked && '<div class="legend-item"><span class="legend-swatch circle" style="background:#dc2626;"></span> Prioritas SPKLU Baru</div>'
+    ].filter(Boolean).join("");
+
+    const divider = itemsHtml && layerItems ? '<hr class="legend-divider">' : "";
+    container.innerHTML = itemsHtml + divider + (layerItems ? `<div class="legend-layer-items">${layerItems}</div>` : "");
+    container.classList.toggle("gis-legend-regional", mode === "stations" && toggleDistrictLayer.checked);
+    container.hidden = !itemsHtml && !layerItems;
 }
 
 
@@ -332,10 +381,10 @@ function buildDistrictPopupHtml(district, clickedLatLng = null) {
     `;
 }
 
-function renderAllStationsMarkers() {
+function renderStationMarkers(stations) {
     allStationsLayer.clearLayers();
 
-    cachedStations.forEach(station => {
+    stations.forEach(station => {
         const lat = Number(station.latitude);
         const lng = Number(station.longitude);
         if (isNaN(lat) || isNaN(lng)) return;
@@ -352,6 +401,18 @@ function renderAllStationsMarkers() {
     });
 }
 
+function renderMapRegionSummary(region) {
+    const name = region ? region.wilayah : "Semua wilayah";
+    const count = region ? region.spklu : currentAnalysis.summary.totalSpkluEksisting;
+    const status = {
+        loading: "Memuat data SPKLU…",
+        unavailable: "Data SPKLU belum tersedia",
+        ready: `${formatNumberId(count)} SPKLU${isUsingSampleStations ? " (data sampel)" : ""}`
+    }[stationDataStatus];
+    const boundaryNote = districtBoundaryLoadFailed ? " · Zona kecamatan ditampilkan sebagai perkiraan" : "";
+    mapRegionSummary.textContent = `${name} · ${status}${boundaryNote}`;
+}
+
 function renderPopulationMapLayers() {
     if (!currentAnalysis) return;
 
@@ -360,62 +421,83 @@ function renderPopulationMapLayers() {
     priorityZoneLayer.clearLayers();
     districtLayersById.clear();
 
-    const mode = mapVisualModeSelect ? mapVisualModeSelect.value : "status";
+    const mode = mapVisualModeSelect.value;
+    const showRegionCounts = mode === "stations";
     const { serviceRadiusKm, highDensityThreshold } = currentAnalysis.standards;
+    const selectedRegion = mapRegionSelect.value;
+    const isVisible = district => selectedRegion === "all" || district.wilayah === selectedRegion;
+    const regionByName = new Map(currentAnalysis.regionSummary.map(region => [region.wilayah, region]));
+    const { opacity } = getRegionOpacityScale();
+    const stations = selectedRegion === "all"
+        ? cachedStations
+        : cachedStations.filter(station => getDistrictInfoForStation(station)?.wilayah === selectedRegion);
 
     if (bufferRadiusChipLabel) {
         bufferRadiusChipLabel.textContent = formatDecimalId(serviceRadiusKm, 1);
     }
 
-    // 1. Layer Zona Populasi 31 Kecamatan
-    currentAnalysis.districts.forEach(district => {
-        const fillColor = getDistrictFillColor(district, mode, highDensityThreshold);
-        const circle = L.circle([district.lat, district.lng], {
-            radius: district.areaRadiusMeters,
+    // Tiap kecamatan memakai opacity yang sama dengan wilayah induknya.
+    currentAnalysis.districts.filter(isVisible).forEach(district => {
+        const region = regionByName.get(district.wilayah);
+        const fillColor = showRegionCounts ? REGION_FILL_COLOR : getDistrictFillColor(district, mode, highDensityThreshold);
+        const style = {
+            pane: "districtZones",
             color: fillColor,
-            weight: 1.5,
-            opacity: 0.85,
-            fillColor: fillColor,
-            fillOpacity: 0.28
-        }).addTo(districtPopulationLayer);
+            weight: showRegionCounts ? 1 : 1.5,
+            opacity: showRegionCounts ? 0.6 : 0.85,
+            fillColor,
+            fillOpacity: showRegionCounts ? opacity(region.spklu) : 0.28,
+            bubblingMouseEvents: false
+        };
+        const geometry = districtBoundaries?.get(district.id);
+        const zone = geometry
+            ? L.polygon(L.GeoJSON.coordsToLatLngs(geometry.coordinates, geometry.type === "MultiPolygon" ? 2 : 1), style)
+            : L.circle([district.lat, district.lng], { ...style, radius: district.areaRadiusMeters });
+        zone.addTo(districtPopulationLayer);
 
-        circle.bindTooltip(
+        const stationCountsAvailable = stationDataStatus === "ready";
+        const regionTooltip = showRegionCounts
+            ? `<b>${escapeHtml(region.wilayah)}</b><br>${stationCountsAvailable ? `${formatNumberId(region.spklu)} SPKLU di wilayah ini` : "Data SPKLU belum tersedia"}<br>`
+            : "";
+        zone.bindTooltip(
+            regionTooltip +
             `<b>Kec. ${escapeHtml(district.nama)}</b><br>` +
-            `${formatNumberId(district.penduduk)} jiwa • ${formatNumberId(district.kepadatan)}/km²<br>` +
-            `SPKLU: ${district.spkluCount}/${district.spkluIdeal} (${escapeHtml(district.statusLabel)})`,
+            `${formatNumberId(district.penduduk)} jiwa • ${formatNumberId(district.kepadatan)}/km²` +
+            (stationCountsAvailable ? `<br>SPKLU: ${district.spkluCount}/${district.spkluIdeal} (${escapeHtml(district.statusLabel)})` : ""),
             { direction: "top", sticky: true }
         );
 
-        circle.on("click", event => {
-            L.DomEvent.stopPropagation(event);
+        zone.on("click", event => {
             const popupHtml = buildDistrictPopupHtml(district, event.latlng);
-            circle.bindPopup(popupHtml).openPopup(event.latlng);
+            zone.bindPopup(popupHtml).openPopup(event.latlng);
         });
 
-        districtLayersById.set(district.id, { circle, district });
+        districtLayersById.set(district.id, zone);
     });
 
     // 2. Layer Buffer Radius Layanan SPKLU
     const bufferMeters = serviceRadiusKm * 1000;
-    cachedStations.forEach(station => {
+    stations.forEach(station => {
         const lat = Number(station.latitude);
         const lng = Number(station.longitude);
         if (isNaN(lat) || isNaN(lng)) return;
 
         L.circle([lat, lng], {
+            pane: "serviceBuffers",
             radius: bufferMeters,
             color: "#2563eb",
             weight: 1.3,
             dashArray: "5, 5",
-            opacity: 0.65,
+            opacity: showRegionCounts ? 0.35 : 0.65,
             fillColor: "#3b82f6",
-            fillOpacity: 0.08,
+            fillOpacity: showRegionCounts ? 0 : 0.08,
             interactive: false
         }).addTo(serviceBufferLayer);
     });
 
     // 3. Layer Top 5 Titik Prioritas Pembangunan SPKLU Baru
     currentAnalysis.topPriorityDistricts.forEach((district, index) => {
+        if (!isVisible(district)) return;
         const rank = index + 1;
         const icon = L.divIcon({
             className: "priority-div-icon",
@@ -428,10 +510,9 @@ function renderPopulationMapLayers() {
         marker.bindPopup(() => buildDistrictPopupHtml(district));
     });
 
-    // Pastikan stasiun juga diperbarui popup-nya sesuai analisis terbaru
-    renderAllStationsMarkers();
+    renderStationMarkers(stations);
+    renderMapRegionSummary(regionByName.get(selectedRegion));
     syncMapLayerVisibility();
-    updateMapLegend();
 }
 
 function syncMapLayerVisibility() {
@@ -448,6 +529,7 @@ function syncMapLayerVisibility() {
     syncLayer(toggleBufferLayer, serviceBufferLayer);
     syncLayer(togglePriorityLayer, priorityZoneLayer);
     syncLayer(toggleStationsLayer, allStationsLayer);
+    updateMapLegend();
 }
 
 // Delegasi event klik tombol "Jadikan Lokasi Asal Pencarian" di dalam popup Leaflet
@@ -673,8 +755,16 @@ function renderDistrictTable() {
 }
 
 function focusDistrictOnMap(districtId) {
-    const entry = districtLayersById.get(districtId);
-    if (!entry) return;
+    const district = currentAnalysis?.districtById.get(districtId);
+    if (!district) return;
+
+    if (mapRegionSelect.value !== "all" && mapRegionSelect.value !== district.wilayah) {
+        mapRegionSelect.value = district.wilayah;
+        renderPopulationMapLayers();
+    }
+
+    const zone = districtLayersById.get(districtId);
+    if (!zone) return;
 
     if (toggleDistrictLayer && !toggleDistrictLayer.checked) {
         toggleDistrictLayer.checked = true;
@@ -686,11 +776,10 @@ function focusDistrictOnMap(districtId) {
         mapSection.scrollIntoView({ behavior: "smooth", block: "center" });
     }
 
-    map.setView([entry.district.lat, entry.district.lng], 13, { animate: true });
+    map.setView([district.lat, district.lng], 13, { animate: true });
 
     setTimeout(() => {
-        const popupHtml = buildDistrictPopupHtml(entry.district);
-        entry.circle.bindPopup(popupHtml).openPopup();
+        zone.bindPopup(buildDistrictPopupHtml(district)).openPopup();
     }, 300);
 }
 
@@ -699,7 +788,7 @@ function refreshPopulationAnalysis() {
 
     updateStandardControlLabels();
     const options = getActiveStandardOptions();
-    currentAnalysis = PopAnalysis.analyzePopulationImpact(cachedStations, options);
+    currentAnalysis = PopAnalysis.analyzePopulationImpact(cachedStations, { ...options, districtBoundaries });
 
     renderKpiSummary(currentAnalysis);
     renderRegionChart(currentAnalysis.regionSummary);
@@ -733,6 +822,32 @@ function updateDataSourceBadge(mode, count) {
 // 7. MEMUAT SELURUH TITIK SPKLU PADA PETA AWAL
 // ==========================================
 
+function fitVisibleDistricts() {
+    const bounds = districtPopulationLayer.getBounds();
+    if (bounds.isValid()) map.fitBounds(bounds, { padding: [18, 18], maxZoom: 14, animate: false });
+}
+
+async function loadDistrictBoundaries() {
+    try {
+        const response = await fetch("data/surabaya-districts.geojson");
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const { features } = await response.json();
+        const geometries = new Map(features.map(feature => [feature.id, feature.geometry]));
+        if (!PopAnalysis.SURABAYA_DISTRICTS.every(({ id }) =>
+            ["Polygon", "MultiPolygon"].includes(geometries.get(id)?.type)
+        )) {
+            throw new Error("Poligon 31 kecamatan tidak lengkap");
+        }
+        districtBoundaries = geometries;
+    } catch (error) {
+        districtBoundaryLoadFailed = true;
+        console.warn("Belum dapat memuat poligon kecamatan:", error);
+    }
+
+    refreshPopulationAnalysis();
+    if (!selectedLocation) fitVisibleDistricts();
+}
+
 async function loadInitialStations() {
     try {
         const response = await fetch(`${API_BASE_URL}/stations`);
@@ -741,6 +856,7 @@ async function loadInitialStations() {
         }
 
         const data = await response.json();
+        stationDataStatus = "ready";
         isUsingSampleStations = false;
         cachedStations = data.spklu || [];
         document.getElementById("totalSpklu").textContent = data.total_spklu;
@@ -753,6 +869,7 @@ async function loadInitialStations() {
         refreshPopulationAnalysis();
     } catch (error) {
         console.warn("Belum dapat memuat daftar awal SPKLU:", error);
+        stationDataStatus = "unavailable";
         cachedStations = [];
         document.getElementById("totalSpklu").textContent = "0";
         updateDataSourceBadge("offline", 0);
@@ -772,6 +889,7 @@ async function loadInitialStations() {
 if (sampleModeButton) {
     sampleModeButton.addEventListener("click", () => {
         if (!PopAnalysis) return;
+        stationDataStatus = "ready";
         isUsingSampleStations = true;
         cachedStations = PopAnalysis.SAMPLE_FALLBACK_STATIONS.slice();
         document.getElementById("totalSpklu").textContent = cachedStations.length;
@@ -1512,11 +1630,12 @@ populationWeightRange.addEventListener("input", () => {
     }
 });
 
-if (mapVisualModeSelect) {
-    mapVisualModeSelect.addEventListener("change", () => {
-        renderPopulationMapLayers();
-    });
-}
+mapVisualModeSelect.addEventListener("change", renderPopulationMapLayers);
+mapRegionSelect.addEventListener("change", () => {
+    map.closePopup();
+    renderPopulationMapLayers();
+    fitVisibleDistricts();
+});
 
 // Preset & Slider Standar Pemetaan
 function applyStandardPreset(presetKey) {
@@ -1574,4 +1693,5 @@ if (exportCsvButton) {
 // Inisialisasi Awal
 updateRankingModeUI();
 applyStandardPreset("urban_optimal");
+loadDistrictBoundaries();
 loadInitialStations();

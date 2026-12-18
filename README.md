@@ -19,6 +19,8 @@ Berbeda dengan pencarian berbasis jarak garis lurus (*Euclidean/Haversine*), sis
 ## Fitur Utama
 
 - **Peta Sebaran SPKLU Interaktif:** Menampilkan seluruh 61 titik SPKLU di Surabaya beserta *popup* informasi atribut lengkap.
+- **Filter Wilayah dan Radius Layanan:** Pilih Surabaya Pusat, Timur, Selatan, Utara, atau Barat untuk melihat zona, titik SPKLU, dan buffer dari stasiun di wilayah tersebut. Buffer mengikuti radius yang dipilih dan dapat melintasi batas wilayah.
+- **Arsiran Jumlah SPKLU:** Opacity lebih gelap untuk wilayah dengan lebih banyak stasiun. Skala dihitung dari jumlah minimum dan maksimum di lima wilayah dan tetap sama saat filter digunakan. Koordinat stasiun dicocokkan dengan poligon kecamatan, dengan alamat atau centroid sebagai cadangan.
 - **3 Metode Penentuan Lokasi Asal:**
   - Pencarian alamat/nama jalan dengan *autocomplete* (**Photon Geocoding API** dengan *Bounding Box* Surabaya & pencarian lokal).
   - Klik langsung titik mana saja pada peta digital.
@@ -50,8 +52,11 @@ spklu-surabaya/
 ├── frontend/
 │   ├── css/
 │   │   └── style.css                        # Styling antarmuka responsif
+│   ├── data/
+│   │   └── surabaya-districts.geojson         # Poligon 31 kecamatan Surabaya
 │   ├── js/
-│   │   └── app.js                           # Logika peta Leaflet, geocoding & integrasi API
+│   │   ├── app.js                           # Logika peta Leaflet, geocoding & integrasi API
+│   │   └── population-analysis.js            # Pemetaan kecamatan dan analisis populasi
 │   └── index.html                           # Halaman utama aplikasi WebGIS
 │
 └── README.md
@@ -117,5 +122,6 @@ GET /api/recommendations?latitude=-7.2575&longitude=112.7521&limit=5
 ## Sumber Data & Lisensi
 
 - **Jaringan Jalan:** © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL).
+- **Poligon Kecamatan:** © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL 1.0), diambil dari [ekspor Surabaya-health-GIS](https://github.com/jujushessh/Surabaya-health-GIS/blob/cb72736253b848f5a72c7bfc3f319bf4043d3dcc/public/data/kecamatan.geojson). Geometri dipertahankan, ID disesuaikan dengan proyek, dan atribut diringkas. Pembagian lima wilayah mengikuti [daftar Pemerintah Kota Surabaya](https://jdih.surabaya.go.id/uploads/peraturan/2024perwali3578138.pdf#page=19).
 - **Inventaris & Atribut SPKLU:** [Open Charge Map](https://openchargemap.org/) (CC BY 4.0) dan [EVdata.id](https://evdata.id/).
 - **Layanan Geocoding:** [Photon Komoot](https://photon.komoot.io/).

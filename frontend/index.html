@@ -12,7 +12,7 @@
     >
 
     <!-- Custom CSS -->
-    <link rel="stylesheet" href="css/style.css?v=4">
+    <link rel="stylesheet" href="css/style.css?v=5">
 </head>
 <body>
 
@@ -137,7 +137,7 @@
             <div class="section-header">
                 <div>
                     <h2>Peta GIS SPKLU & Pengaruh Populasi (31 Kecamatan)</h2>
-                    <span class="map-subtitle">Visualisasi sebaran SPKLU, zona kepadatan penduduk, radius layanan standar, dan titik prioritas pengembangan.</span>
+                    <span class="map-subtitle">Bandingkan jumlah SPKLU di lima wilayah Surabaya dan lihat radius layanan stasiunnya.</span>
                 </div>
                 <span class="map-hint">Tips: Klik titik di peta untuk lokasi asal, atau klik zona kecamatan untuk detail populasi</span>
             </div>
@@ -146,7 +146,7 @@
                 <div class="layer-toggles">
                     <label class="toggle-chip">
                         <input type="checkbox" id="toggleDistrictLayer" checked>
-                        <span>Zona Populasi Kecamatan</span>
+                        <span>Zona Wilayah &amp; Kecamatan</span>
                     </label>
                     <label class="toggle-chip">
                         <input type="checkbox" id="toggleBufferLayer" checked>
@@ -154,7 +154,7 @@
                     </label>
                     <label class="toggle-chip">
                         <input type="checkbox" id="togglePriorityLayer" checked>
-                        <span>Prioritas SPKLU Baru (Top 5)</span>
+                        <span>Prioritas SPKLU Baru (Top 5 Kota)</span>
                     </label>
                     <label class="toggle-chip">
                         <input type="checkbox" id="toggleStationsLayer" checked>
@@ -162,16 +162,31 @@
                     </label>
                 </div>
 
-                <div class="choropleth-mode-group">
-                    <label for="mapVisualMode">Pewarnaan Zona:</label>
-                    <select id="mapVisualMode">
-                        <option value="status">Status Kecukupan & Prioritas SPKLU</option>
-                        <option value="density">Kepadatan Penduduk (jiwa/km²)</option>
-                        <option value="population">Jumlah Populasi (jiwa)</option>
-                    </select>
+                <div class="map-filters">
+                    <div class="map-filter">
+                        <label for="mapRegionFilter">Wilayah Peta</label>
+                        <select id="mapRegionFilter">
+                            <option value="all">Semua Wilayah</option>
+                            <option value="Surabaya Pusat">Surabaya Pusat</option>
+                            <option value="Surabaya Timur">Surabaya Timur</option>
+                            <option value="Surabaya Selatan">Surabaya Selatan</option>
+                            <option value="Surabaya Utara">Surabaya Utara</option>
+                            <option value="Surabaya Barat">Surabaya Barat</option>
+                        </select>
+                    </div>
+                    <div class="map-filter">
+                        <label for="mapVisualMode">Pewarnaan Zona</label>
+                        <select id="mapVisualMode">
+                            <option value="stations">Jumlah SPKLU per Wilayah</option>
+                            <option value="status">Status Kecukupan &amp; Prioritas SPKLU</option>
+                            <option value="density">Kepadatan Penduduk (jiwa/km²)</option>
+                            <option value="population">Jumlah Populasi (jiwa)</option>
+                        </select>
+                    </div>
                 </div>
             </div>
 
+            <p id="mapRegionSummary" class="map-region-summary" role="status">Memuat data wilayah dan SPKLU…</p>
             <div id="map"></div>
         </section>
 
@@ -391,10 +406,10 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
     <!-- Modul Analisis Populasi & Standar Pemetaan -->
-    <script src="js/population-analysis.js?v=1"></script>
+    <script src="js/population-analysis.js?v=2"></script>
 
     <!-- Custom JavaScript -->
-    <script src="js/app.js?v=4"></script>
+    <script src="js/app.js?v=5"></script>
 
 </body>
 </html>

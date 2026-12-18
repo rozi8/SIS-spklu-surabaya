@@ -618,22 +618,41 @@ body {
     cursor: pointer;
 }
 
-.choropleth-mode-group {
+.map-filters {
     display: flex;
-    align-items: center;
-    gap: 8px;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+    width: 100%;
+}
+
+.map-filter {
+    display: grid;
+    gap: 5px;
+    min-width: 0;
     font-size: 12.5px;
     font-weight: 600;
     color: #334155;
 }
 
-.choropleth-mode-group select {
+.map-filter label {
+    margin: 0;
+}
+
+.map-filter select {
+    min-height: 36px;
+    max-width: 100%;
     padding: 6px 10px;
     border: 1px solid #cbd5e1;
     border-radius: 7px;
     background: #ffffff;
     font-size: 12.5px;
     color: #1e293b;
+}
+
+.map-region-summary {
+    margin: 9px 0 0;
+    color: #475569;
+    font-size: 13px;
 }
 
 .gis-legend {
@@ -679,6 +698,25 @@ body {
     background: rgba(37, 99, 235, 0.12);
     border: 1.5px dashed #2563eb;
     border-radius: 50%;
+}
+
+.legend-scale {
+    height: 9px;
+    border: 1px solid rgba(15, 23, 42, 0.25);
+    border-radius: 3px;
+}
+
+.legend-scale-labels {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 3px;
+}
+
+.legend-divider {
+    border: 0;
+    border-top: 1px solid #e2e8f0;
+    margin: 6px 0;
 }
 
 .priority-pin {
@@ -1342,7 +1380,24 @@ body {
         align-items: flex-start;
     }
 
+    .map-filters {
+        display: grid;
+    }
+
+    .layer-toggles {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        width: 100%;
+    }
+
     .population-section {
         padding: 18px;
+    }
+}
+
+@media (max-width: 480px) {
+    .gis-legend-regional .legend-divider,
+    .gis-legend-regional .legend-layer-items {
+        display: none;
     }
 }

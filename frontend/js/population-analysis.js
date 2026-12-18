@@ -391,14 +391,43 @@
         return R * c;
     }
 
-    // Mencocokkan titik koordinat/stasiun SPKLU ke Kecamatan Kota Surabaya
-    function assignDistrictForStation(station) {
+    function ringContainsPoint(ring, longitude, latitude) {
+        let inside = false;
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+            const [x1, y1] = ring[j];
+            const [x2, y2] = ring[i];
+            if ((y1 > latitude) !== (y2 > latitude)) {
+                const crossing = x1 + (latitude - y1) * (x2 - x1) / (y2 - y1);
+                if (longitude < crossing) inside = !inside;
+            }
+        }
+        return inside;
+    }
+
+    function geometryContainsPoint(geometry, longitude, latitude) {
+        const polygons = geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates;
+        return polygons.some(([outer, ...holes]) =>
+            ringContainsPoint(outer, longitude, latitude) &&
+            !holes.some(hole => ringContainsPoint(hole, longitude, latitude))
+        );
+    }
+
+    // Mencocokkan koordinat SPKLU ke poligon kecamatan, lalu ke alamat atau centroid cadangan.
+    function assignDistrictForStation(station, districtBoundaries) {
         const lat = Number(station.latitude);
         const lng = Number(station.longitude);
         const text = `${station.nama || ""} ${station.alamat || ""}`.toLowerCase();
 
         // 1. Cek kecocokan alamat + verifikasi jarak wajar (< 6.5 km dari centroid)
         if (!isNaN(lat) && !isNaN(lng)) {
+            if (districtBoundaries) {
+                const containingDistrict = SURABAYA_DISTRICTS.find(district => {
+                    const geometry = districtBoundaries.get(district.id);
+                    return geometry && geometryContainsPoint(geometry, lng, lat);
+                });
+                if (containingDistrict) return containingDistrict;
+            }
+
             let bestKeywordDistrict = null;
             let bestKeywordDist = Infinity;
 
@@ -524,7 +553,7 @@
         });
 
         validStations.forEach(st => {
-            const district = assignDistrictForStation(st);
+            const district = assignDistrictForStation(st, options.districtBoundaries);
             stationsByDistrictId.get(district.id).push(st);
             stationDistrictMap.set(String(st.ocm_id || `${st.latitude},${st.longitude}`), district.id);
         });
@@ -719,6 +748,7 @@
             },
             districts: districtResults,
             districtById,
+            districtBoundaries: options.districtBoundaries,
             stationDistrictMap,
             regionSummary,
             topPriorityDistricts
@@ -746,7 +776,7 @@
             let district = districtId && analysis ? analysis.districtById.get(districtId) : null;
 
             if (!district) {
-                const matched = assignDistrictForStation(item);
+                const matched = assignDistrictForStation(item, analysis?.districtBoundaries);
                 district = analysis && analysis.districtById ? analysis.districtById.get(matched.id) : null;
             }
 
