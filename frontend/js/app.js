@@ -30,12 +30,30 @@ const ROUTE_COLORS = [
 const REGION_FILL_COLOR = "#123c69";
 const REGION_MIN_OPACITY = 0.14;
 const REGION_MAX_OPACITY = 0.72;
+const SUFFICIENCY_LEVELS = {
+    terpenuhi: { color: "#fcebd3", label: "Terpenuhi Sesuai Standar" },
+    cukup: { color: "#eead64", label: "Perlu Penguatan" },
+    defisit: { color: "#ab531d", label: "Defisit / Prioritas Tinggi" }
+};
+const DENSITY_COLORS = ["#f0e8f7", "#d3bce6", "#ab81c7", "#6b3e95"];
+const POPULATION_COLORS = ["#e6f2e4", "#b7d8b3", "#79ae77", "#3e7745"];
+const UNAVAILABLE_ZONE_COLOR = "#e2e8f0";
+const SURABAYA_EXTENT = L.latLngBounds([-7.352, 112.591], [-7.184, 112.847]);
 
-const map = L.map("map").setView([-7.265, 112.742], 12);
+const map = L.map("map", {
+    maxBounds: SURABAYA_EXTENT,
+    maxBoundsViscosity: 1,
+    zoomSnap: 0.25,
+    maxZoom: 18
+}).fitBounds(SURABAYA_EXTENT);
 
-L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-}).addTo(map);
+map.createPane("cityLand").style.zIndex = 340;
+map.createPane("cityRoads").style.zIndex = 355;
+map.createPane("cityMask").style.zIndex = 450;
+map.getPane("cityMask").style.pointerEvents = "none";
+map.attributionControl.addAttribution(
+    '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+);
 
 // Tempatkan arsiran dan buffer di bawah penanda SPKLU dan rute.
 map.createPane("districtZones").style.zIndex = 350;
@@ -106,6 +124,8 @@ let isUsingSampleStations = false;
 let stationDataStatus = "loading";
 let districtBoundaries;
 let districtBoundaryLoadFailed = false;
+let cityGeometry;
+let cityBounds = SURABAYA_EXTENT;
 
 // Menyimpan referensi layer per peringkat agar kartu rekomendasi interaktif
 const interactiveLayersByRank = new Map();
@@ -267,6 +287,46 @@ function buildRegionLegend() {
     `;
 }
 
+function getPopulationZoneScale(mode, highDensityThreshold) {
+    if (mode === "density") {
+        return {
+            title: "Kepadatan Penduduk",
+            field: "kepadatan",
+            unit: "jiwa/km²",
+            thresholds: [
+                Math.ceil(highDensityThreshold * 35 / 100),
+                Math.ceil(highDensityThreshold * 65 / 100),
+                Math.ceil(highDensityThreshold)
+            ],
+            colors: DENSITY_COLORS
+        };
+    }
+    return {
+        title: "Jumlah Populasi",
+        field: "penduduk",
+        unit: "jiwa",
+        thresholds: [65000, 100000, 150000],
+        colors: POPULATION_COLORS
+    };
+}
+
+function buildPopulationZoneLegend({ title, unit, thresholds, colors }) {
+    const swatches = colors.map((color, index) => {
+        const lower = thresholds[index - 1];
+        const upper = thresholds[index];
+        let range;
+        if (lower === undefined) {
+            range = `&lt; ${formatNumberId(upper)}`;
+        } else if (upper === undefined) {
+            range = `&ge; ${formatNumberId(lower)}`;
+        } else {
+            range = `${formatNumberId(lower)}–${formatNumberId(upper - 1)}`;
+        }
+        return `<div class="legend-item"><span class="legend-swatch" style="background:${color};"></span> ${range} ${unit}</div>`;
+    }).join("");
+    return `<h4>${title}</h4>${swatches}`;
+}
+
 function updateMapLegend() {
     const container = document.getElementById("gisLegendContent");
     if (!container) return;
@@ -281,28 +341,17 @@ function updateMapLegend() {
     } else if (mode === "stations") {
         itemsHtml = buildRegionLegend();
     } else if (mode === "status") {
+        const swatches = stationDataStatus === "ready"
+            ? Object.values(SUFFICIENCY_LEVELS).map(({ color, label }) =>
+                `<div class="legend-item"><span class="legend-swatch" style="background:${color};"></span> ${label}</div>`
+            ).join("")
+            : `<div class="legend-item"><span class="legend-swatch" style="background:${UNAVAILABLE_ZONE_COLOR};"></span> ${stationDataStatus === "loading" ? "Memuat data SPKLU…" : "Data SPKLU belum tersedia"}</div>`;
         itemsHtml = `
-            <h4>Legenda: Status Pemetaan</h4>
-            <div class="legend-item"><span class="legend-swatch" style="background:#ef4444;"></span> Defisit / Prioritas Tinggi</div>
-            <div class="legend-item"><span class="legend-swatch" style="background:#f59e0b;"></span> Perlu Penguatan</div>
-            <div class="legend-item"><span class="legend-swatch" style="background:#16a34a;"></span> Terpenuhi Sesuai Standar</div>
-        `;
-    } else if (mode === "density") {
-        itemsHtml = `
-            <h4>Legenda: Kepadatan Penduduk</h4>
-            <div class="legend-item"><span class="legend-swatch" style="background:#991b1b;"></span> &ge; ${formatNumberId(highDensity)} jiwa/km² (Sangat Padat)</div>
-            <div class="legend-item"><span class="legend-swatch" style="background:#ea580c;"></span> ${formatNumberId(Math.round(highDensity * 0.65))}–${formatNumberId(highDensity)} jiwa/km²</div>
-            <div class="legend-item"><span class="legend-swatch" style="background:#eab308;"></span> ${formatNumberId(Math.round(highDensity * 0.35))}–${formatNumberId(Math.round(highDensity * 0.65))} jiwa/km²</div>
-            <div class="legend-item"><span class="legend-swatch" style="background:#38bdf8;"></span> &lt; ${formatNumberId(Math.round(highDensity * 0.35))} jiwa/km² (Rendah)</div>
+            <h4>Kecukupan SPKLU</h4>
+            ${swatches}
         `;
     } else {
-        itemsHtml = `
-            <h4>Legenda: Jumlah Populasi</h4>
-            <div class="legend-item"><span class="legend-swatch" style="background:#581c87;"></span> &ge; 150.000 jiwa</div>
-            <div class="legend-item"><span class="legend-swatch" style="background:#7c3aed;"></span> 100.000–149.999 jiwa</div>
-            <div class="legend-item"><span class="legend-swatch" style="background:#3b82f6;"></span> 65.000–99.999 jiwa</div>
-            <div class="legend-item"><span class="legend-swatch" style="background:#93c5fd;"></span> &lt; 65.000 jiwa</div>
-        `;
+        itemsHtml = buildPopulationZoneLegend(getPopulationZoneScale(mode, highDensity));
     }
 
     const layerItems = [
@@ -322,25 +371,16 @@ function updateMapLegend() {
 // 5. LAYER POPULASI, BUFFER STANDAR & PRIORITAS
 // ==========================================
 
-function getDistrictFillColor(district, mode, highDensityThreshold) {
-    if (mode === "density") {
-        if (district.kepadatan >= highDensityThreshold) return "#991b1b";
-        if (district.kepadatan >= highDensityThreshold * 0.65) return "#ea580c";
-        if (district.kepadatan >= highDensityThreshold * 0.35) return "#eab308";
-        return "#38bdf8";
+function getDistrictFillColor(district, populationScale) {
+    if (populationScale) {
+        const { field, thresholds, colors } = populationScale;
+        const band = thresholds.findIndex(threshold => district[field] < threshold);
+        return colors[band === -1 ? thresholds.length : band];
     }
 
-    if (mode === "population") {
-        if (district.penduduk >= 150000) return "#581c87";
-        if (district.penduduk >= 100000) return "#7c3aed";
-        if (district.penduduk >= 65000) return "#3b82f6";
-        return "#93c5fd";
-    }
-
-    // Default: status standar pemetaan
-    if (district.statusKey === "defisit") return "#ef4444";
-    if (district.statusKey === "cukup") return "#f59e0b";
-    return "#16a34a";
+    return stationDataStatus === "ready"
+        ? SUFFICIENCY_LEVELS[district.statusKey].color
+        : UNAVAILABLE_ZONE_COLOR;
 }
 
 function buildDistrictPopupHtml(district, clickedLatLng = null) {
@@ -424,6 +464,9 @@ function renderPopulationMapLayers() {
     const mode = mapVisualModeSelect.value;
     const showRegionCounts = mode === "stations";
     const { serviceRadiusKm, highDensityThreshold } = currentAnalysis.standards;
+    const populationScale = mode === "density" || mode === "population"
+        ? getPopulationZoneScale(mode, highDensityThreshold)
+        : null;
     const selectedRegion = mapRegionSelect.value;
     const isVisible = district => selectedRegion === "all" || district.wilayah === selectedRegion;
     const regionByName = new Map(currentAnalysis.regionSummary.map(region => [region.wilayah, region]));
@@ -439,14 +482,14 @@ function renderPopulationMapLayers() {
     // Tiap kecamatan memakai opacity yang sama dengan wilayah induknya.
     currentAnalysis.districts.filter(isVisible).forEach(district => {
         const region = regionByName.get(district.wilayah);
-        const fillColor = showRegionCounts ? REGION_FILL_COLOR : getDistrictFillColor(district, mode, highDensityThreshold);
+        const fillColor = showRegionCounts ? REGION_FILL_COLOR : getDistrictFillColor(district, populationScale);
         const style = {
             pane: "districtZones",
-            color: fillColor,
+            color: showRegionCounts ? fillColor : "#64748b",
             weight: showRegionCounts ? 1 : 1.5,
             opacity: showRegionCounts ? 0.6 : 0.85,
             fillColor,
-            fillOpacity: showRegionCounts ? opacity(region.spklu) : 0.28,
+            fillOpacity: showRegionCounts ? opacity(region.spklu) : 1,
             bubblingMouseEvents: false
         };
         const geometry = districtBoundaries?.get(district.id);
@@ -824,7 +867,74 @@ function updateDataSourceBadge(mode, count) {
 
 function fitVisibleDistricts() {
     const bounds = districtPopulationLayer.getBounds();
-    if (bounds.isValid()) map.fitBounds(bounds, { padding: [18, 18], maxZoom: 14, animate: false });
+    const fitBounds = mapRegionSelect.value === "all" || !bounds.isValid() ? cityBounds : bounds;
+    map.fitBounds(fitBounds, { padding: [18, 18], maxZoom: 14, animate: false });
+}
+
+function updateCityMinZoom() {
+    map.setMinZoom(map.getBoundsZoom(cityBounds, false, L.point(36, 36)));
+}
+
+async function loadCityBasemap() {
+    try {
+        const response = await fetch("data/surabaya-basemap.geojson");
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const { features } = await response.json();
+        const city = features.find(feature => feature.properties.kind === "city");
+        const land = L.geoJSON(city, {
+            pane: "cityLand",
+            interactive: false,
+            stroke: false,
+            fillColor: "#f8fafc",
+            fillOpacity: 1
+        }).addTo(map);
+
+        cityGeometry = city.geometry;
+        cityBounds = land.getBounds();
+        map.setMaxBounds(cityBounds.pad(0.05));
+        updateCityMinZoom();
+
+        L.geoJSON(features.filter(feature => feature.geometry.type === "MultiLineString"), {
+            pane: "cityRoads",
+            interactive: false,
+            style: feature => ({
+                color: "#334f68",
+                weight: feature.properties.kind === "arteri" ? 1.6 : 0.9,
+                opacity: 0.26
+            })
+        }).addTo(map);
+
+        // Tutup bagian buffer dan rute yang melewati batas administratif.
+        const polygons = cityGeometry.type === "Polygon"
+            ? [cityGeometry.coordinates]
+            : cityGeometry.coordinates;
+        const rings = polygons.flatMap(polygon => polygon.map(ring => L.GeoJSON.coordsToLatLngs(ring)));
+        const exterior = cityBounds.pad(10);
+        L.polygon([
+            [exterior.getSouthWest(), exterior.getNorthWest(), exterior.getNorthEast(), exterior.getSouthEast()],
+            ...rings
+        ], {
+            pane: "cityMask",
+            interactive: false,
+            stroke: false,
+            fillColor: "var(--map-outside)",
+            fillRule: "evenodd",
+            fillOpacity: 1,
+            smoothFactor: 0
+        }).addTo(map);
+        L.geoJSON(city, {
+            pane: "cityMask",
+            interactive: false,
+            fill: false,
+            color: "#718299",
+            weight: 1.2,
+            smoothFactor: 0
+        }).addTo(map);
+
+        if (!selectedLocation) fitVisibleDistricts();
+    } catch (error) {
+        console.warn("Belum dapat memuat peta dasar Surabaya:", error);
+    }
 }
 
 async function loadDistrictBoundaries() {
@@ -906,10 +1016,29 @@ if (sampleModeButton) {
 // 8. MENETAPKAN LOKASI ASAL (SEARCH / KLIK PETA / GPS)
 // ==========================================
 
+function isInSurabaya(latitude, longitude) {
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude) ||
+        !cityBounds.contains([latitude, longitude])) return false;
+
+    const containsPoint = geometry => PopAnalysis.geometryContainsPoint(geometry, longitude, latitude);
+    return cityGeometry
+        ? containsPoint(cityGeometry)
+        : Boolean(districtBoundaries && [...districtBoundaries.values()].some(containsPoint));
+}
+
 function setOriginLocation(latitude, longitude, label, panMap = true) {
+    latitude = Number(latitude);
+    longitude = Number(longitude);
+    if (!isInSurabaya(latitude, longitude)) {
+        statusMessage.textContent = cityGeometry || districtBoundaries
+            ? "Pilih lokasi asal di dalam batas Kota Surabaya."
+            : "Batas Kota Surabaya belum tersedia. Muat ulang halaman jika peta belum muncul.";
+        return;
+    }
+
     selectedLocation = {
-        latitude: Number(latitude),
-        longitude: Number(longitude),
+        latitude,
+        longitude,
         label: label
     };
 
@@ -941,8 +1070,8 @@ map.on("click", event => {
     const lat = event.latlng.lat.toFixed(6);
     const lng = event.latlng.lng.toFixed(6);
     setOriginLocation(
-        Number(lat),
-        Number(lng),
+        event.latlng.lat,
+        event.latlng.lng,
         `Titik Peta (${lat}, ${lng})`,
         false
     );
@@ -969,7 +1098,7 @@ async function searchLocations(query) {
     const params = new URLSearchParams({
         q: query,
         limit: 6,
-        bbox: "112.55,-7.40,112.85,-7.10"
+        bbox: cityBounds.toBBoxString()
     });
 
     const url = `https://photon.komoot.io/api/?${params.toString()}`;
@@ -1022,7 +1151,10 @@ async function searchLocations(query) {
             console.warn("Photon API tidak terjangkau, menggunakan pencarian lokal:", netErr);
         }
 
-        const combined = [...apiFeatures, ...districtMatches, ...localMatches];
+        const combined = [...apiFeatures, ...districtMatches, ...localMatches].filter(feature => {
+            const [longitude, latitude] = feature.geometry?.coordinates || [];
+            return isInSurabaya(Number(latitude), Number(longitude));
+        });
         lastSuggestionFeatures = combined;
         displayLocationSuggestions(combined);
 
@@ -1693,5 +1825,8 @@ if (exportCsvButton) {
 // Inisialisasi Awal
 updateRankingModeUI();
 applyStandardPreset("urban_optimal");
+updateCityMinZoom();
+map.on("resize", updateCityMinZoom);
+loadCityBasemap();
 loadDistrictBoundaries();
 loadInitialStations();

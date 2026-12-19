@@ -12,7 +12,7 @@
     >
 
     <!-- Custom CSS -->
-    <link rel="stylesheet" href="css/style.css?v=5">
+    <link rel="stylesheet" href="css/style.css?v=6">
 </head>
 <body>
 
@@ -137,7 +137,7 @@
             <div class="section-header">
                 <div>
                     <h2>Peta GIS SPKLU & Pengaruh Populasi (31 Kecamatan)</h2>
-                    <span class="map-subtitle">Bandingkan jumlah SPKLU di lima wilayah Surabaya dan lihat radius layanan stasiunnya.</span>
+                    <span class="map-subtitle">Bandingkan jumlah SPKLU, kecukupan layanan, dan populasi di lima wilayah Surabaya.</span>
                 </div>
                 <span class="map-hint">Tips: Klik titik di peta untuk lokasi asal, atau klik zona kecamatan untuk detail populasi</span>
             </div>
@@ -149,7 +149,7 @@
                         <span>Zona Wilayah &amp; Kecamatan</span>
                     </label>
                     <label class="toggle-chip">
-                        <input type="checkbox" id="toggleBufferLayer" checked>
+                        <input type="checkbox" id="toggleBufferLayer">
                         <span>Buffer Radius Layanan (<span id="bufferRadiusChipLabel">3,0</span> km)</span>
                     </label>
                     <label class="toggle-chip">
@@ -177,8 +177,8 @@
                     <div class="map-filter">
                         <label for="mapVisualMode">Pewarnaan Zona</label>
                         <select id="mapVisualMode">
+                            <option value="status" selected>Status Kecukupan &amp; Prioritas SPKLU</option>
                             <option value="stations">Jumlah SPKLU per Wilayah</option>
-                            <option value="status">Status Kecukupan &amp; Prioritas SPKLU</option>
                             <option value="density">Kepadatan Penduduk (jiwa/km²)</option>
                             <option value="population">Jumlah Populasi (jiwa)</option>
                         </select>
@@ -406,10 +406,10 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
     <!-- Modul Analisis Populasi & Standar Pemetaan -->
-    <script src="js/population-analysis.js?v=2"></script>
+    <script src="js/population-analysis.js?v=3"></script>
 
     <!-- Custom JavaScript -->
-    <script src="js/app.js?v=5"></script>
+    <script src="js/app.js?v=7"></script>
 
 </body>
 </html>

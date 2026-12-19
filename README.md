@@ -19,11 +19,14 @@ Berbeda dengan pencarian berbasis jarak garis lurus (*Euclidean/Haversine*), sis
 ## Fitur Utama
 
 - **Peta Sebaran SPKLU Interaktif:** Menampilkan seluruh 61 titik SPKLU di Surabaya beserta *popup* informasi atribut lengkap.
+- **Peta Dasar Surabaya:** Peta vektor lokal menampilkan jalan arteri dan kolektor di dalam batas Kota Surabaya. Pan dan zoom dibatasi ke cakupan kota. Area di luar batas administratif ditutup.
 - **Filter Wilayah dan Radius Layanan:** Pilih Surabaya Pusat, Timur, Selatan, Utara, atau Barat untuk melihat zona, titik SPKLU, dan buffer dari stasiun di wilayah tersebut. Buffer mengikuti radius yang dipilih dan dapat melintasi batas wilayah.
 - **Arsiran Jumlah SPKLU:** Opacity lebih gelap untuk wilayah dengan lebih banyak stasiun. Skala dihitung dari jumlah minimum dan maksimum di lima wilayah dan tetap sama saat filter digunakan. Koordinat stasiun dicocokkan dengan poligon kecamatan, dengan alamat atau centroid sebagai cadangan.
+- **Arsiran Kecukupan SPKLU:** Mode peta awal. Jingga muda untuk kecamatan yang memenuhi standar, jingga sedang untuk kecamatan yang perlu penguatan, dan jingga tua untuk kecamatan defisit.
+- **Arsiran Kependudukan:** Kepadatan penduduk memakai gradasi ungu. Jumlah populasi memakai gradasi hijau. Nilai lebih tinggi ditampilkan dengan warna lebih gelap pada masing-masing skala.
 - **3 Metode Penentuan Lokasi Asal:**
   - Pencarian alamat/nama jalan dengan *autocomplete* (**Photon Geocoding API** dengan *Bounding Box* Surabaya & pencarian lokal).
-  - Klik langsung titik mana saja pada peta digital.
+  - Klik langsung titik di dalam batas Kota Surabaya.
   - Deteksi lokasi pengguna saat ini menggunakan GPS (**Browser Geolocation**).
 - **Rekomendasi Berbasis Algoritma Dijkstra:** Mengurutkan SPKLU dari jarak rute jalan terdekat (5, 10, 15, atau 20 rekomendasi).
 - **Visualisasi Rute & Sorot Interaktif:** Menampilkan garis rute berwarna sesuai peringkat. Klik kartu rekomendasi untuk otomatis memperbesar (*zoom*) dan menyorot rute terkait pada peta.
@@ -53,6 +56,7 @@ spklu-surabaya/
 │   ├── css/
 │   │   └── style.css                        # Styling antarmuka responsif
 │   ├── data/
+│   │   ├── surabaya-basemap.geojson           # Batas kota dan jalan utama untuk peta dasar
 │   │   └── surabaya-districts.geojson         # Poligon 31 kecamatan Surabaya
 │   ├── js/
 │   │   ├── app.js                           # Logika peta Leaflet, geocoding & integrasi API
@@ -122,6 +126,7 @@ GET /api/recommendations?latitude=-7.2575&longitude=112.7521&limit=5
 ## Sumber Data & Lisensi
 
 - **Jaringan Jalan:** © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL).
+- **Peta Dasar:** Jalan arteri dan kolektor disederhanakan dari graf jalan proyek dan dipotong mengikuti gabungan poligon 31 kecamatan. Data turunan mengikuti lisensi ODbL.
 - **Poligon Kecamatan:** © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL 1.0), diambil dari [ekspor Surabaya-health-GIS](https://github.com/jujushessh/Surabaya-health-GIS/blob/cb72736253b848f5a72c7bfc3f319bf4043d3dcc/public/data/kecamatan.geojson). Geometri dipertahankan, ID disesuaikan dengan proyek, dan atribut diringkas. Pembagian lima wilayah mengikuti [daftar Pemerintah Kota Surabaya](https://jdih.surabaya.go.id/uploads/peraturan/2024perwali3578138.pdf#page=19).
 - **Inventaris & Atribut SPKLU:** [Open Charge Map](https://openchargemap.org/) (CC BY 4.0) dan [EVdata.id](https://evdata.id/).
 - **Layanan Geocoding:** [Photon Komoot](https://photon.komoot.io/).

@@ -221,11 +221,13 @@ body {
 }
 
 #map {
+    --map-outside: #e8edf2;
     width: 100%;
     height: 520px;
     border-radius: 9px;
     margin-top: 16px;
     border: 1px solid #e2e8f0;
+    background: var(--map-outside);
 }
 
 .popup-content {

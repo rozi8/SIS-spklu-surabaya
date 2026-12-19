@@ -906,6 +906,7 @@
         STANDARD_PRESETS,
         SAMPLE_FALLBACK_STATIONS,
         haversineKm,
+        geometryContainsPoint,
         assignDistrictForStation,
         analyzePopulationImpact,
         enrichAndRankRecommendations,
